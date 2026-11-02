@@ -1,6 +1,7 @@
 'use client'
 import { useEffect, useState, useCallback } from 'react'
 import { Loader2, CheckCircle, XCircle, Clock, AlertTriangle, Search, Filter, RefreshCw, Trash2 } from 'lucide-react'
+import { PLAN_PRICE as SHARED_PLAN_PRICE } from '@/lib/billing/plans'
 
 type Tenant = {
   id:                 string
@@ -23,7 +24,7 @@ const STATUS_CFG: Record<string, { label: string; bg: string; text: string; icon
   cancelled: { label: 'Cancelled', bg: 'bg-gray-500/10',   text: 'text-gray-500',   icon: XCircle       },
 }
 
-const PLAN_PRICE: Record<string, number> = { starter: 150, pro: 350, enterprise: 700 }
+const PLAN_PRICE: Record<string, number> = SHARED_PLAN_PRICE
 
 export default function TenantsPage() {
   const [tenants, setTenants]   = useState<Tenant[]>([])

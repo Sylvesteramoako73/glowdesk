@@ -1,6 +1,7 @@
 'use client'
 import { useEffect, useState, useCallback } from 'react'
 import { Loader2, CheckCircle, XCircle, Clock, AlertTriangle, TrendingUp, TrendingDown, RefreshCw } from 'lucide-react'
+import { PLAN_PRICE as SHARED_PLAN_PRICE } from '@/lib/billing/plans'
 
 type Overview = {
   mrr:            number
@@ -23,7 +24,7 @@ const STATUS_CFG: Record<string, { label: string; color: string; icon: any }> = 
   cancelled: { label: 'Cancelled', color: 'text-gray-500 bg-gray-500/10',    icon: XCircle       },
 }
 
-const PLAN_PRICE: Record<string, number> = { starter: 150, pro: 350, enterprise: 700 }
+const PLAN_PRICE: Record<string, number> = SHARED_PLAN_PRICE
 
 function KPI({ label, value, sub, up }: { label: string; value: string | number; sub?: string; up?: boolean }) {
   return (

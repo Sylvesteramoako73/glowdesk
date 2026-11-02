@@ -2,65 +2,16 @@
 import { useState, useEffect } from 'react'
 import { Check, Loader2, Scissors, ArrowLeft } from 'lucide-react'
 import Link from 'next/link'
+import { BILLING_PLANS, isPaidPlanActive } from '@/lib/billing/plans'
 
-const PLANS = [
-  {
-    id:       'starter',
-    name:     'Starter',
-    priceGHS: 150,
-    period:   'month',
-    desc:     'Perfect for a single-location salon',
-    features: [
-      'Unlimited appointments & clients',
-      '1 branch / location',
-      'Up to 5 staff accounts',
-      'Basic analytics',
-      'Service receipts & invoices',
-      'Paystack payment collection',
-    ],
-    popular: false,
-  },
-  {
-    id:       'pro',
-    name:     'Pro',
-    priceGHS: 350,
-    period:   'month',
-    desc:     'For growing salons with multiple branches',
-    features: [
-      'Everything in Starter',
-      'Unlimited branches',
-      'Unlimited staff accounts',
-      'Apprenticeship management',
-      'Advanced analytics & payroll',
-      'Automations (SMS / WhatsApp)',
-      'Gift cards & loyalty tiers',
-      'Priority support',
-    ],
-    popular: true,
-  },
-  {
-    id:       'enterprise',
-    name:     'Enterprise',
-    priceGHS: 700,
-    period:   'month',
-    desc:     'For salon chains & franchise groups',
-    features: [
-      'Everything in Pro',
-      'Custom subdomain (yoursalon.glowdesk.app)',
-      'White-label receipts & certificates',
-      'Dedicated account manager',
-      'Custom integrations',
-      'SLA guarantee',
-    ],
-    popular: false,
-  },
-]
+const PLANS = BILLING_PLANS.map(p => ({ ...p, period: 'month' }))
 
 export default function PricingPage() {
-  const [user, setUser]         = useState<{ name: string; email?: string; plan: string; trialEndsAt: string; tenantId: string } | null>(null)
+  const [user, setUser]         = useState<{ name: string; email?: string; plan: string; trialEndsAt: string; tenantId: string; subscriptionStatus: string | null; paidUntil: string | null } | null>(null)
   const [, setLoading]          = useState(true)
   const [paying, setPaying]     = useState<string | null>(null)
   const [success, setSuccess]   = useState<string | null>(null)
+  const [payError, setPayError] = useState<string | null>(null)
 
   useEffect(() => {
     fetch('/api/auth/me').then(r => r.ok ? r.json() : null).then(d => {
@@ -82,6 +33,7 @@ export default function PricingPage() {
   async function handleSubscribe(plan: typeof PLANS[0]) {
     if (!user) { window.location.href = '/signup'; return }
     setPaying(plan.id)
+    setPayError(null)
 
     await new Promise<void>((resolve, reject) => {
       if ((window as any).PaystackPop) { resolve(); return }
@@ -108,6 +60,8 @@ export default function PricingPage() {
         })
         if (res.ok) {
           setSuccess(plan.name)
+        } else {
+          setPayError(`We could not activate your plan. Please contact us with payment reference ${tx.reference}.`)
         }
         setPaying(null)
       },
@@ -164,10 +118,17 @@ export default function PricingPage() {
           </div>
         )}
 
+        {payError && (
+          <div className="mb-8 px-5 py-4 bg-red-50 border border-red-200 rounded-xl text-sm text-red-800">
+            {payError}
+          </div>
+        )}
+
         {/* Plans */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           {PLANS.map(plan => {
-            const isCurrent = user?.plan === plan.id
+            // A lapsed plan is not current, so the owner can pay to renew it
+            const isCurrent = user?.plan === plan.id && !!user && isPaidPlanActive(user)
             return (
               <div
                 key={plan.id}

@@ -1,12 +1,9 @@
 import { NextResponse } from 'next/server'
 import { verifyAdminSession } from '@/lib/admin-auth'
 import { adminDb } from '@/lib/firebase-admin'
+import { PLAN_PRICE as SHARED_PLAN_PRICE } from '@/lib/billing/plans'
 
-const PLAN_PRICE: Record<string, number> = {
-  starter:    150,
-  pro:        350,
-  enterprise: 700,
-}
+const PLAN_PRICE: Record<string, number> = SHARED_PLAN_PRICE
 
 export async function GET() {
   if (!await verifyAdminSession()) {

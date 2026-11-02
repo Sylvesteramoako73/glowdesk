@@ -1,11 +1,12 @@
 import { SITE_URL, type JsonLd } from './site'
+import { PLAN_PRICE } from '@/lib/billing/plans'
 
 export const PLANS = [
-  { name: 'Starter', price: 150, highlight: false, desc: 'For small salons just getting started.',
+  { name: 'Starter', price: PLAN_PRICE.starter, highlight: false, desc: 'For small salons just getting started.',
     features: ['Up to 3 staff', 'Appointments & clients', 'Point of sale', 'Basic analytics', 'Online booking page'] },
-  { name: 'Pro', price: 350, highlight: true, desc: 'For growing salons that need more power.',
+  { name: 'Pro', price: PLAN_PRICE.pro, highlight: true, desc: 'For growing salons that need more power.',
     features: ['Unlimited staff', 'Everything in Starter', 'Payroll & expenses', 'Automations & SMS', 'Inventory management', 'Multi-location (up to 3)', 'Priority support'] },
-  { name: 'Enterprise', price: 700, highlight: false, desc: 'For salon chains and franchise businesses.',
+  { name: 'Enterprise', price: PLAN_PRICE.enterprise, highlight: false, desc: 'For salon chains and franchise businesses.',
     features: ['Everything in Pro', 'Unlimited locations', 'Apprenticeship tracking', 'Custom integrations', 'Dedicated account manager', 'SLA support'] },
 ]
 

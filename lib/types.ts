@@ -44,6 +44,7 @@ export type Tenant = {
   plan: TenantPlan
   trialEndsAt: string    // ISO date
   subscriptionStatus: SubscriptionStatus
+  paidUntil?: string | null  // ISO date the paid month ends; older accounts have none
   paystackCustomerCode: string | null
   paystackSubscriptionCode: string | null
   createdAt: string
