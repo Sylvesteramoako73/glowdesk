@@ -1,7 +1,7 @@
 'use server'
 import { revalidatePath } from 'next/cache'
 import { adminDb, docData } from '@/lib/firebase-admin'
-import { getTenantId } from '@/lib/auth'
+import { getTenantId, requireTenant, getOwnedDoc, assertOwned } from '@/lib/auth'
 
 export type PackageItem = {
   serviceId: string
@@ -52,8 +52,8 @@ export async function createPackage(data: {
   items: PackageItem[]
   price: number
 }): Promise<ServicePackage> {
-  const tenantId = await getTenantId()
-  if (!tenantId) throw new Error('Unauthorized')
+  const { tenantId } = await requireTenant()
+  await Promise.all(data.items.map(i => getOwnedDoc('services', i.serviceId, tenantId)))
   const now = new Date().toISOString()
   const ref = adminDb.collection('packages').doc()
   const doc: Omit<ServicePackage, 'id'> = {
@@ -76,8 +76,16 @@ export async function createPackage(data: {
 export async function updatePackage(id: string, data: Partial<{
   name: string; description: string; items: PackageItem[]; price: number; isActive: boolean
 }>): Promise<void> {
-  const updates: Record<string, unknown> = { ...data, updatedAt: new Date().toISOString() }
+  const { tenantId } = await requireTenant()
+  await getOwnedDoc('packages', id, tenantId)
+  // Only these fields can change, so a caller cannot move the record to another tenant
+  const { name, description, items, price, isActive } = data
+  const updates: Record<string, unknown> = Object.fromEntries(
+    Object.entries({ name, description, items, price, isActive }).filter(([, v]) => v !== undefined)
+  )
+  updates.updatedAt = new Date().toISOString()
   if (data.items) {
+    await Promise.all(data.items.map(i => getOwnedDoc('services', i.serviceId, tenantId)))
     updates.totalDuration = data.items.reduce((s, i) => s + i.duration, 0)
     updates.originalTotal = data.items.reduce((s, i) => s + i.originalPrice, 0)
   }
@@ -86,6 +94,7 @@ export async function updatePackage(id: string, data: Partial<{
 }
 
 export async function deletePackage(id: string): Promise<void> {
+  await assertOwned('packages', id)
   await adminDb.collection('packages').doc(id).update({ isActive: false, updatedAt: new Date().toISOString() })
   revalidatePath('/services')
 }

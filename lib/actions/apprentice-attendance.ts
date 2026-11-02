@@ -1,7 +1,7 @@
 'use server'
 import { revalidatePath } from 'next/cache'
 import { adminDb, docData } from '@/lib/firebase-admin'
-import { getTenantId } from '@/lib/auth'
+import { getTenantId, requireTenant, getOwnedDoc } from '@/lib/auth'
 import type { AttendanceRecord } from '@/lib/types'
 
 export async function getAttendanceForApprentice(apprenticeId: string): Promise<AttendanceRecord[]> {
@@ -23,16 +23,17 @@ export async function logAttendance(data: {
   notes?: string
   recordedBy: string
 }): Promise<AttendanceRecord> {
-  const tenantId = await getTenantId()
+  const { tenantId } = await requireTenant()
+  await getOwnedDoc('apprentices', data.apprenticeId, tenantId)
   const allSnap = await adminDb.collection('apprenticeAttendance')
-    .where('tenantId', '==', tenantId ?? '')
+    .where('tenantId', '==', tenantId)
     .get()
   const existing = { docs: allSnap.docs.filter(d => d.data().apprenticeId === data.apprenticeId && d.data().date === data.date), empty: false as boolean }
   existing.empty = existing.docs.length === 0
 
   const now = new Date().toISOString()
   const payload = {
-    tenantId:     tenantId ?? null,
+    tenantId,
     apprenticeId: data.apprenticeId,
     date:         data.date,
     status:       data.status,

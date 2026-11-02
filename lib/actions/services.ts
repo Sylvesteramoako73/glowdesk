@@ -2,7 +2,7 @@
 import { revalidatePath } from 'next/cache'
 import { adminDb, docData } from '@/lib/firebase-admin'
 import { ServiceSchema } from '@/lib/validation'
-import { getTenantId } from '@/lib/auth'
+import { getTenantId, requireTenant, assertOwned } from '@/lib/auth'
 import type { Service, ServiceWithStats } from '@/lib/types'
 
 export async function getServices(): Promise<Service[]> {
@@ -49,13 +49,13 @@ export async function createService(data: {
   name: string; category: string; description?: string
   duration: number; price: number; isPopular?: boolean
 }): Promise<Service> {
-  const tenantId = await getTenantId()
+  const { tenantId } = await requireTenant()
   const parsed = ServiceSchema.parse(data)
   const ref = adminDb.collection('services').doc()
   const now = new Date().toISOString()
   const doc = {
     ...parsed,
-    tenantId: tenantId ?? null,
+    tenantId,
     description: data.description ?? null,
     isPopular: data.isPopular ?? false,
     isActive: true,
@@ -71,6 +71,7 @@ export async function updateService(id: string, data: {
   name?: string; category?: string; description?: string
   duration?: number; price?: number; isPopular?: boolean
 }): Promise<Service> {
+  await assertOwned('services', id)
   const parsed = ServiceSchema.partial().parse(data)
   await adminDb.collection('services').doc(id).update({ ...parsed, updatedAt: new Date().toISOString() })
   revalidatePath('/services')
@@ -79,6 +80,7 @@ export async function updateService(id: string, data: {
 }
 
 export async function deleteService(id: string) {
+  await assertOwned('services', id)
   await adminDb.collection('services').doc(id).update({ isActive: false, updatedAt: new Date().toISOString() })
   revalidatePath('/services')
 }

@@ -73,3 +73,29 @@ export async function requireRole(...allowed: Role[]) {
   if (!allowed.includes(user.role)) redirect('/')
   return user
 }
+
+/** For server actions: the signed in user plus their tenant, or throws. */
+export async function requireTenant() {
+  const user = await getSessionUser()
+  if (!user?.tenantId) throw new Error('Not signed in')
+  return { user, tenantId: user.tenantId }
+}
+
+/**
+ * Loads a document and confirms it belongs to the caller's tenant.
+ * Server actions are callable from the browser with any id, so every
+ * read or write by id must go through a check like this.
+ */
+export async function getOwnedDoc(collection: string, id: string, tenantId: string) {
+  if (!id || typeof id !== 'string') throw new Error('Not found')
+  const ref  = adminDb.collection(collection).doc(id)
+  const snap = await ref.get()
+  if (!snap.exists || snap.data()?.tenantId !== tenantId) throw new Error('Not found')
+  return { ref, snap }
+}
+
+/** Throws unless the record with this id belongs to the caller's tenant. */
+export async function assertOwned(collection: string, id: string) {
+  const { tenantId } = await requireTenant()
+  await getOwnedDoc(collection, id, tenantId)
+}

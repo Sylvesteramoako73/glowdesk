@@ -2,7 +2,7 @@
 import { revalidatePath } from 'next/cache'
 import { adminDb, docData } from '@/lib/firebase-admin'
 import { ClientSchema } from '@/lib/validation'
-import { getTenantId } from '@/lib/auth'
+import { getTenantId, requireTenant, getOwnedDoc, assertOwned } from '@/lib/auth'
 import type { Client } from '@/lib/types'
 
 export async function getClients(): Promise<Client[]> {
@@ -17,22 +17,20 @@ export async function getClients(): Promise<Client[]> {
 export async function getClient(id: string): Promise<Client | null> {
   const tenantId = await getTenantId()
   if (!tenantId) return null
-  const doc = await adminDb.collection('clients').doc(id).get()
-  if (!doc.exists) return null
-  return docData(doc) as Client
+  try {
+    const { snap } = await getOwnedDoc('clients', id, tenantId)
+    return docData(snap) as Client
+  } catch {
+    return null
+  }
 }
 
 export async function getClientWithHistory(id: string) {
-  const tenantId = await getTenantId()
-  if (!tenantId) return null
-  const [clientDoc, apptSnap] = await Promise.all([
-    adminDb.collection('clients').doc(id).get(),
-    adminDb.collection('appointments')
-      .where('tenantId', '==', tenantId)
-      .get(),
-  ])
-  if (!clientDoc.exists) return null
-  const client       = docData(clientDoc) as Client
+  const client = await getClient(id)
+  if (!client) return null
+  const apptSnap = await adminDb.collection('appointments')
+    .where('tenantId', '==', await getTenantId())
+    .get()
   const appointments = apptSnap.docs
     .map(d => ({ id: d.id, ...d.data() }))
     .filter((a: any) => a.clientId === id)
@@ -43,14 +41,14 @@ export async function getClientWithHistory(id: string) {
 export async function createClient(data: {
   name: string; phone: string; email?: string; notes?: string; tags?: string; dateOfBirth?: string
 }): Promise<Client> {
-  const tenantId = await getTenantId()
+  const { tenantId } = await requireTenant()
   const parsed = ClientSchema.parse(data)
   const ref = adminDb.collection('clients').doc()
   const now = new Date().toISOString()
   const { dateOfBirth, ...rest } = parsed
   const doc = {
     ...rest,
-    tenantId: tenantId ?? null,
+    tenantId,
     email: data.email ?? null,
     notes: data.notes ?? null,
     tags: data.tags ?? '',
@@ -74,15 +72,18 @@ export async function createClient(data: {
 export async function updateClient(id: string, data: {
   name?: string; phone?: string; email?: string; notes?: string; tags?: string; loyaltyTier?: string
 }): Promise<Client> {
+  const { tenantId } = await requireTenant()
+  const { ref } = await getOwnedDoc('clients', id, tenantId)
   const parsed = ClientSchema.partial().parse(data)
-  await adminDb.collection('clients').doc(id).update({ ...parsed, updatedAt: new Date().toISOString() })
+  await ref.update({ ...parsed, updatedAt: new Date().toISOString() })
   revalidatePath('/clients')
-  const doc = await adminDb.collection('clients').doc(id).get()
-  return docData(doc) as Client
+  return docData(await ref.get()) as Client
 }
 
 export async function deleteClient(id: string) {
-  await adminDb.collection('clients').doc(id).update({ isActive: false, updatedAt: new Date().toISOString() })
+  const { tenantId } = await requireTenant()
+  const { ref } = await getOwnedDoc('clients', id, tenantId)
+  await ref.update({ isActive: false, updatedAt: new Date().toISOString() })
   revalidatePath('/clients')
 }
 
@@ -96,9 +97,8 @@ export async function adjustLoyaltyPoints(
   reason: 'appointment' | 'manual_add' | 'redemption' | 'bonus',
   note?: string
 ) {
-  const tenantId = await getTenantId()
-  const docRef   = adminDb.collection('clients').doc(clientId)
-  const doc      = await docRef.get()
+  const { tenantId } = await requireTenant()
+  const { ref: docRef, snap: doc } = await getOwnedDoc('clients', clientId, tenantId)
   const data     = doc.data()
   if (!data) return
 
@@ -109,7 +109,7 @@ export async function adjustLoyaltyPoints(
 
   await Promise.all([
     docRef.update({ loyaltyPoints: newPoints, loyaltyTier: newTier, updatedAt: now }),
-    adminDb.collection('clients').doc(clientId).collection('loyaltyLog').add({
+    docRef.collection('loyaltyLog').add({
       tenantId,
       delta,
       balanceAfter: newPoints,
@@ -128,6 +128,7 @@ export async function adjustLoyaltyPoints(
 }
 
 export async function getLoyaltyLog(clientId: string) {
+  await assertOwned('clients', clientId)
   const snap = await adminDb
     .collection('clients').doc(clientId)
     .collection('loyaltyLog')

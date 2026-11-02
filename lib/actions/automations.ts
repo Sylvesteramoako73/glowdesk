@@ -1,7 +1,7 @@
 'use server'
 import { revalidatePath } from 'next/cache'
 import { adminDb, docData } from '@/lib/firebase-admin'
-import { getTenantId } from '@/lib/auth'
+import { getTenantId, requireTenant, getOwnedDoc, assertOwned } from '@/lib/auth'
 import type { Automation, AutomationWithStats } from '@/lib/types'
 
 export async function getAutomations(): Promise<Automation[]> {
@@ -36,7 +36,8 @@ export async function getAutomationStats(): Promise<AutomationWithStats[]> {
 }
 
 export async function toggleAutomation(id: string): Promise<Automation> {
-  const doc = await adminDb.collection('automations').doc(id).get()
+  const { tenantId } = await requireTenant()
+  const { snap: doc } = await getOwnedDoc('automations', id, tenantId)
   const current = doc.data()!.isActive
   await adminDb.collection('automations').doc(id).update({ isActive: !current, updatedAt: new Date().toISOString() })
   revalidatePath('/automations')
@@ -47,12 +48,12 @@ export async function createAutomation(data: {
   name: string; description?: string; trigger: string; channel: string
   delayMinutes: number; messageTemplate: string; conditionJson?: string
 }): Promise<Automation> {
-  const tenantId = await getTenantId()
+  const { tenantId } = await requireTenant()
   const ref = adminDb.collection('automations').doc()
   const now = new Date().toISOString()
   const doc = {
     ...data,
-    tenantId: tenantId ?? null,
+    tenantId,
     description: data.description ?? null,
     conditionJson: data.conditionJson ?? '{}',
     isActive: true,
@@ -68,20 +69,29 @@ export async function updateAutomation(id: string, data: {
   name?: string; description?: string; messageTemplate?: string
   isActive?: boolean; channel?: string; delayMinutes?: number
 }): Promise<Automation> {
-  await adminDb.collection('automations').doc(id).update({ ...data, updatedAt: new Date().toISOString() })
+  await assertOwned('automations', id)
+  // Only these fields can change, so a caller cannot move the record to another tenant
+  const { name, description, messageTemplate, isActive, channel, delayMinutes } = data
+  const updates = Object.fromEntries(
+    Object.entries({ name, description, messageTemplate, isActive, channel, delayMinutes }).filter(([, v]) => v !== undefined)
+  )
+  await adminDb.collection('automations').doc(id).update({ ...updates, updatedAt: new Date().toISOString() })
   revalidatePath('/automations')
   return docData(await adminDb.collection('automations').doc(id).get()) as Automation
 }
 
 export async function deleteAutomation(id: string) {
+  await assertOwned('automations', id)
   await adminDb.collection('automations').doc(id).delete()
   revalidatePath('/automations')
 }
 
 export async function runAutomationManually(id?: string) {
+  const { tenantId } = await requireTenant()
+  if (id) await getOwnedDoc('automations', id, tenantId)
   const { processAllAutomations } = await import('@/lib/services/automation-engine')
   try {
-    const all = await processAllAutomations()
+    const all = await processAllAutomations(tenantId)
     revalidatePath('/automations')
     return id ? all.filter(r => r.automationId === id) : all
   } catch (err: any) {

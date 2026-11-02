@@ -201,19 +201,21 @@ export async function runAutomationForEvent(
       const apptDoc = await adminDb.collection('appointments').doc(context.appointmentId).get()
       if (!apptDoc.exists) continue
       const appt = { id: apptDoc.id, ...apptDoc.data() } as any
+      if (appt.tenantId !== auto.tenantId) continue
       if (await alreadySent(auto.id, appt.id)) continue
       const vars    = { ...aptVars(appt), new_tier: context.newTier ?? '' }
       const message = renderTemplate(auto.messageTemplate, vars)
       const send    = await sendMessage(auto.channel, appt.clientPhone, message)
-      await logResult({ automationId: auto.id, appointmentId: appt.id, clientId: appt.clientId, recipient: appt.clientPhone, message, channel: auto.channel, status: send.success ? 'sent' : 'failed', error: send.error })
+      await logResult({ automationId: auto.id, tenantId: auto.tenantId, appointmentId: appt.id, clientId: appt.clientId, recipient: appt.clientPhone, message, channel: auto.channel, status: send.success ? 'sent' : 'failed', error: send.error })
     } else if (context.clientId) {
       const clientDoc = await adminDb.collection('clients').doc(context.clientId).get()
       if (!clientDoc.exists) continue
       const client = { id: clientDoc.id, ...clientDoc.data() } as any
+      if (client.tenantId !== auto.tenantId) continue
       if (await alreadySent(auto.id, null, client.id)) continue
       const message = renderTemplate(auto.messageTemplate, { client_name: client.name, new_tier: context.newTier ?? '' })
       const send    = await sendMessage(auto.channel, client.phone, message)
-      await logResult({ automationId: auto.id, clientId: client.id, recipient: client.phone, message, channel: auto.channel, status: send.success ? 'sent' : 'failed', error: send.error })
+      await logResult({ automationId: auto.id, tenantId: auto.tenantId, clientId: client.id, recipient: client.phone, message, channel: auto.channel, status: send.success ? 'sent' : 'failed', error: send.error })
     }
   }
 }
@@ -272,12 +274,14 @@ async function processReviewRequest(auto: any): Promise<ProcessResult> {
   return result
 }
 
-export async function processAllAutomations(): Promise<ProcessResult[]> {
+// The cron job runs every tenant. A manual run from the dashboard passes its own tenantId.
+export async function processAllAutomations(tenantId?: string): Promise<ProcessResult[]> {
   const snap    = await adminDb.collection('automations').where('isActive', '==', true).get()
   const results: ProcessResult[] = []
 
   for (const doc of snap.docs) {
     const auto = { id: doc.id, ...doc.data() } as any
+    if (tenantId && auto.tenantId !== tenantId) continue
     let result: ProcessResult
 
     switch (auto.trigger) {

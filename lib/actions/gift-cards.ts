@@ -1,7 +1,7 @@
 'use server'
 import { revalidatePath } from 'next/cache'
 import { adminDb, docData } from '@/lib/firebase-admin'
-import { getTenantId } from '@/lib/auth'
+import { getTenantId, requireTenant, assertOwned } from '@/lib/auth'
 import { z } from 'zod'
 
 export type GiftCard = {
@@ -66,12 +66,12 @@ export async function getGiftCardByCode(code: string): Promise<GiftCard | null> 
 export async function issueGiftCard(data: {
   initialValue: number; issuedTo: string; issuedBy: string; note?: string; expiresAt?: string | null
 }): Promise<GiftCard> {
-  const tenantId = await getTenantId()
+  const { tenantId } = await requireTenant()
   const parsed = IssueSchema.parse(data)
   const ref    = adminDb.collection('giftCards').doc()
   const now    = new Date().toISOString()
-  const doc: Omit<GiftCard, 'id'> & { tenantId: string | null } = {
-    tenantId:     tenantId ?? null,
+  const doc: Omit<GiftCard, 'id'> & { tenantId: string } = {
+    tenantId,
     code:         generateCode(),
     initialValue: parsed.initialValue,
     balance:      parsed.initialValue,
@@ -126,6 +126,7 @@ export async function redeemGiftCard(code: string, amount: number, appointmentId
 }
 
 export async function voidGiftCard(id: string) {
+  await assertOwned('giftCards', id)
   await adminDb.collection('giftCards').doc(id).update({ isActive: false })
   revalidatePath('/gift-cards')
 }

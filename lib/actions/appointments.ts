@@ -2,7 +2,7 @@
 import { revalidatePath } from 'next/cache'
 import { adminDb, docData } from '@/lib/firebase-admin'
 import { AppointmentSchema, POSSaleSchema } from '@/lib/validation'
-import { getTenantId } from '@/lib/auth'
+import { getTenantId, requireTenant, getOwnedDoc } from '@/lib/auth'
 import type { Appointment } from '@/lib/types'
 
 const apts = () => adminDb.collection('appointments')
@@ -67,16 +67,16 @@ export async function createAppointment(data: {
   date: string; startTime: string; endTime: string
   duration: number; totalPrice: number; serviceIds: string[]; notes?: string
 }): Promise<Appointment> {
-  const tenantId = await getTenantId()
+  const { tenantId } = await requireTenant()
   const parsed   = AppointmentSchema.parse(data)
 
-  const [clientDoc, staffDoc] = await Promise.all([
-    adminDb.collection('clients').doc(parsed.clientId).get(),
-    adminDb.collection('staff').doc(parsed.staffId).get(),
+  const [{ snap: clientDoc }, { snap: staffDoc }] = await Promise.all([
+    getOwnedDoc('clients', parsed.clientId, tenantId),
+    getOwnedDoc('staff', parsed.staffId, tenantId),
   ])
 
   const serviceSnaps = await Promise.all(
-    parsed.serviceIds.map(id => adminDb.collection('services').doc(id).get())
+    parsed.serviceIds.map(id => getOwnedDoc('services', id, tenantId).then(r => r.snap))
   )
 
   const clientData = clientDoc.data()!
@@ -84,17 +84,17 @@ export async function createAppointment(data: {
 
   let roomName: string | null = null
   if (parsed.roomId) {
-    const roomDoc = await adminDb.collection('rooms').doc(parsed.roomId).get()
+    const { snap: roomDoc } = await getOwnedDoc('rooms', parsed.roomId, tenantId)
     roomName = roomDoc.data()?.name ?? null
   }
   let locationName: string | null = null
   if (parsed.locationId) {
-    const locDoc = await adminDb.collection('locations').doc(parsed.locationId).get()
+    const { snap: locDoc } = await getOwnedDoc('locations', parsed.locationId, tenantId)
     locationName = locDoc.data()?.name ?? null
   }
   let apprenticeName: string | null = null
   if (parsed.apprenticeId) {
-    const apprDoc = await adminDb.collection('apprentices').doc(parsed.apprenticeId).get()
+    const { snap: apprDoc } = await getOwnedDoc('apprentices', parsed.apprenticeId, tenantId)
     apprenticeName = apprDoc.data()?.name ?? null
   }
 
@@ -109,7 +109,7 @@ export async function createAppointment(data: {
   }))
 
   const doc = {
-    tenantId:       tenantId ?? null,
+    tenantId,
     clientId:       parsed.clientId,
     clientName:     clientData.name,
     clientPhone:    clientData.phone,
@@ -141,10 +141,12 @@ export async function createAppointment(data: {
 }
 
 export async function updateAppointmentStatus(id: string, status: string): Promise<Appointment> {
+  const { tenantId } = await requireTenant()
+  const { ref } = await getOwnedDoc('appointments', id, tenantId)
   const now = new Date().toISOString()
-  await apts().doc(id).update({ status, updatedAt: now })
+  await ref.update({ status, updatedAt: now })
 
-  const doc  = await apts().doc(id).get()
+  const doc  = await ref.get()
   const data = doc.data()!
 
   if (status === 'completed') {
@@ -174,11 +176,11 @@ export async function recordAppointmentPayment(
   id: string,
   data: { paymentMethod: 'cash' | 'card' | 'momo' | 'bank_transfer'; discountPct?: number; paystackRef?: string }
 ): Promise<Appointment> {
-  const tenantId = await getTenantId()
+  const { tenantId } = await requireTenant()
   const now      = new Date()
   const nowStr   = now.toISOString()
 
-  const doc      = await apts().doc(id).get()
+  const { snap: doc } = await getOwnedDoc('appointments', id, tenantId)
   const apt      = doc.data()!
   const services: { serviceId: string; name: string; price: number; duration: number }[] = apt.services ?? []
 
@@ -203,7 +205,7 @@ export async function recordAppointmentPayment(
       ...(data.paystackRef ? { paystackRef: data.paystackRef } : {}),
     }),
     invoiceRef.set({
-      tenantId:      tenantId ?? null,
+      tenantId,
       clientId:      apt.clientId,
       appointmentId: id,
       invoiceNumber,
@@ -241,7 +243,9 @@ export async function recordAppointmentPayment(
 }
 
 export async function deleteAppointment(id: string) {
-  await apts().doc(id).update({ status: 'cancelled', updatedAt: new Date().toISOString() })
+  const { tenantId } = await requireTenant()
+  const { ref } = await getOwnedDoc('appointments', id, tenantId)
+  await ref.update({ status: 'cancelled', updatedAt: new Date().toISOString() })
   revalidatePath('/appointments')
 }
 
@@ -368,17 +372,19 @@ export async function createPOSSale(data: {
   giftCardId?: string | null; giftCardDeduct?: number
   products?: { productId: string; name: string; price: number; quantity: number }[]
 }) {
-  const tenantId = await getTenantId()
+  const { tenantId } = await requireTenant()
   const parsed   = POSSaleSchema.parse(data)
   const { clientId, staffId, serviceIds, paymentMethod, discountPct, redeemPoints = 0 } = parsed
   const products = data.products ?? []
 
-  const [clientDoc, staffDoc] = await Promise.all([
-    adminDb.collection('clients').doc(clientId).get(),
-    adminDb.collection('staff').doc(staffId).get(),
+  const [{ snap: clientDoc }, { snap: staffDoc }] = await Promise.all([
+    getOwnedDoc('clients', clientId, tenantId),
+    getOwnedDoc('staff', staffId, tenantId),
   ])
 
-  const serviceSnaps = await Promise.all(serviceIds.map(id => adminDb.collection('services').doc(id).get()))
+  const serviceSnaps = await Promise.all(serviceIds.map(id => getOwnedDoc('services', id, tenantId).then(r => r.snap)))
+  // Check products up front so a bad id cannot fail after the sale is written
+  await Promise.all(products.map(p => getOwnedDoc('inventory', p.productId, tenantId)))
   const services = serviceSnaps.map(s => ({
     serviceId: s.id,
     name:      s.data()?.name ?? '',
@@ -407,7 +413,7 @@ export async function createPOSSale(data: {
   const invoiceRef    = adminDb.collection('invoices').doc()
 
   const apptDoc = {
-    tenantId:      tenantId ?? null,
+    tenantId,
     clientId,
     clientName:    clientDoc.data()!.name,
     clientPhone:   clientDoc.data()!.phone,
@@ -425,7 +431,7 @@ export async function createPOSSale(data: {
   }
 
   const invoiceDoc = {
-    tenantId:      tenantId ?? null,
+    tenantId,
     clientId,
     appointmentId: apptRef.id,
     invoiceNumber,

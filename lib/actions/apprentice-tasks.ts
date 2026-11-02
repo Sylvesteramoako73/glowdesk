@@ -1,7 +1,7 @@
 'use server'
 import { revalidatePath } from 'next/cache'
 import { adminDb, docData } from '@/lib/firebase-admin'
-import { getTenantId } from '@/lib/auth'
+import { getTenantId, requireTenant, getOwnedDoc, assertOwned } from '@/lib/auth'
 import type { ApprenticeTask } from '@/lib/types'
 
 const STATUS_ORDER: Record<string, number> = { pending: 0, in_progress: 1, completed: 2 }
@@ -29,11 +29,12 @@ export async function createTask(data: {
   priority: 'low' | 'medium' | 'high'
   assignedBy: string
 }): Promise<ApprenticeTask> {
-  const tenantId = await getTenantId()
+  const { tenantId } = await requireTenant()
+  await getOwnedDoc('apprentices', data.apprenticeId, tenantId)
   const ref = adminDb.collection('apprenticeTasks').doc()
   const now = new Date().toISOString()
   const doc = {
-    tenantId:     tenantId ?? null,
+    tenantId,
     apprenticeId: data.apprenticeId,
     title:        data.title.trim(),
     description:  data.description?.trim() || null,
@@ -51,6 +52,7 @@ export async function createTask(data: {
 }
 
 export async function updateTaskStatus(id: string, status: ApprenticeTask['status']): Promise<void> {
+  await assertOwned('apprenticeTasks', id)
   await adminDb.collection('apprenticeTasks').doc(id).update({
     status,
     completedAt: status === 'completed' ? new Date().toISOString() : null,
@@ -60,6 +62,7 @@ export async function updateTaskStatus(id: string, status: ApprenticeTask['statu
 }
 
 export async function deleteTask(id: string): Promise<void> {
+  await assertOwned('apprenticeTasks', id)
   await adminDb.collection('apprenticeTasks').doc(id).delete()
   revalidatePath('/apprentices')
 }

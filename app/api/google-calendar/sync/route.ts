@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { cookies } from 'next/headers'
 import { adminAuth, adminDb } from '@/lib/firebase-admin'
+import { getSessionUser } from '@/lib/auth'
 import { createCalendarEvent, listCalendars } from '@/lib/services/google-calendar'
 
 // POST /api/google-calendar/sync — sync a single appointment to Google Calendar
@@ -18,7 +19,10 @@ export async function POST(req: NextRequest) {
     if (!appointmentId) return NextResponse.json({ error: 'Missing appointmentId' }, { status: 400 })
 
     const apptDoc = await adminDb.collection('appointments').doc(appointmentId).get()
-    if (!apptDoc.exists) return NextResponse.json({ error: 'Appointment not found' }, { status: 404 })
+    const user    = await getSessionUser()
+    if (!apptDoc.exists || !user?.tenantId || apptDoc.data()?.tenantId !== user.tenantId) {
+      return NextResponse.json({ error: 'Appointment not found' }, { status: 404 })
+    }
 
     const appt = apptDoc.data()!
 
