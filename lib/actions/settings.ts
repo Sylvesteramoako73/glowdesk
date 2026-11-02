@@ -1,7 +1,7 @@
 'use server'
 import { revalidatePath } from 'next/cache'
 import { adminDb } from '@/lib/firebase-admin'
-import { getTenantId } from '@/lib/auth'
+import { getTenantId, getSessionUser } from '@/lib/auth'
 import { DEFAULT_WORKING_HOURS } from '@/lib/types'
 import type { SalonSettings } from '@/lib/types'
 export type { DayHours, WorkingHours, SalonSettings, MomoNetwork } from '@/lib/types'
@@ -24,10 +24,16 @@ export async function getSalonSettings(): Promise<SalonSettings> {
   return { ...DEFAULTS, ...(doc.data() ?? {}) }
 }
 
+// Payout fields are left out on purpose: they only change through savePayoutSettings.
+const EDITABLE: (keyof SalonSettings)[] = [
+  'salonName', 'tagline', 'phone', 'whatsappNumber', 'address', 'email', 'depositPct', 'workingHours', 'galleryImages',
+]
+
 export async function updateSalonSettings(data: Partial<SalonSettings>): Promise<void> {
-  const tenantId = await getTenantId()
-  if (!tenantId) return
-  await adminDb.collection('settings').doc(tenantId).set(data, { merge: true })
+  const user = await getSessionUser()
+  if (!user?.tenantId || user.role !== 'owner') throw new Error('Only the owner can change settings')
+  const clean = Object.fromEntries(Object.entries(data ?? {}).filter(([k]) => EDITABLE.includes(k as keyof SalonSettings)))
+  await adminDb.collection('settings').doc(user.tenantId).set(clean, { merge: true })
   revalidatePath('/settings')
 }
 
@@ -36,8 +42,9 @@ export async function savePayoutSettings(data: {
   network: string
   ownerName: string
 }): Promise<{ success: boolean; error?: string }> {
-  const tenantId = await getTenantId()
-  if (!tenantId) return { success: false, error: 'Not authenticated' }
+  const user = await getSessionUser()
+  if (!user?.tenantId || user.role !== 'owner') return { success: false, error: 'Only the owner can change payout details' }
+  const tenantId = user.tenantId
 
   const { createTransferRecipient } = await import('@/lib/services/paystack')
   const result = await createTransferRecipient({
