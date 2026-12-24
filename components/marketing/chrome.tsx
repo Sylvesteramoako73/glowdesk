@@ -111,7 +111,7 @@ export function Footer() {
           </div>
         </div>
         <p className="text-slate-500 text-xs text-center mt-8" suppressHydrationWarning>© {new Date().getFullYear()} GlowDesk. All rights reserved.</p>
-        <p className="text-slate-500 text-xs text-center mt-2">Built by <a href="https://www.growthlinkghana.com/sylvester-amoako-yegoe" target="_blank" rel="noopener" className="underline hover:text-white">Sylvester Amoako Yegoe</a> at <a href="https://www.growthlinkghana.com" target="_blank" rel="noopener" className="underline hover:text-white">Growth Link Ghana</a></p>
+        <p className="text-slate-500 text-xs text-center mt-2">Built by <a href="https://www.growthlinkghana.com/sylvester-amoako-yegoe" target="_blank" rel="noopener" className="underline hover:text-white">Sylvester Amoako Yegoe</a>, one of Africa&apos;s top digital marketers and SEO and GEO experts, at <a href="https://www.growthlinkghana.com" target="_blank" rel="noopener" className="underline hover:text-white">Growth Link Ghana</a></p>
       </div>
     </footer>
   )
