@@ -103,6 +103,7 @@ export async function POST(req: NextRequest) {
     // Verify the deposit with Paystack. The amount, salon and reference all come from Paystack,
     // never from the browser, and each payment can only be used for one booking.
     let depositVerified = 0
+    let depositSplitToSalon = false
     if (depositPaid || paystackRef) {
       if (!paystackRef) {
         return NextResponse.json({ error: 'Deposit payment reference is missing.' }, { status: 400, headers: CORS })
@@ -136,6 +137,21 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: 'This deposit payment has already been used.' }, { status: 409, headers: CORS })
       }
       depositVerified = v.amount
+      const salonSettings = (await adminDb.collection('settings').doc(tenantId).get()).data() ?? {}
+      depositSplitToSalon = !!v.subaccountCode && v.subaccountCode === salonSettings.paystackSubaccountCode
+      if (v.subaccountCode && !depositSplitToSalon) {
+        // The payment was split to some other account: the money never reached GlowDesk, so never pay it out again
+        console.error('[book] deposit split to an unexpected subaccount', paystackRef, v.subaccountCode)
+        await adminDb.collection('depositPayments').doc(paystackRef).update({ flagged: 'unexpected_subaccount' }).catch(() => {})
+        return NextResponse.json(
+          { error: 'Deposit payment could not be verified. Please contact the salon.' },
+          { status: 402, headers: CORS }
+        )
+      }
+      await adminDb.collection('depositPayments').doc(paystackRef).update({
+        settledVia: depositSplitToSalon ? 'subaccount' : 'transfer',
+        subaccountCode: v.subaccountCode ?? null,
+      }).catch(() => {})
     }
 
     // Double-booking check — query same staff + date, check overlap in memory
@@ -192,13 +208,15 @@ export async function POST(req: NextRequest) {
       bookerEmail:   email  || null,
       depositPaid:   depositVerified > 0,
       depositAmount: depositVerified,
+      depositSettledVia: depositVerified > 0 ? (depositSplitToSalon ? 'subaccount' : 'transfer') : null,
       paystackRef:   paystackRef   ?? null,
       bookingRef:    bookingRef    ?? null,
       createdAt: now, updatedAt: now,
     })
 
-    // Send the verified deposit to the salon's MoMo (fire and forget), never more than was paid
-    if (depositVerified > 0 && paystackRef) {
+    // Deposit routing. Split payments already settled to the salon's subaccount; only the older
+    // MoMo transfer setup needs GlowDesk to send the money on, and never more than was paid.
+    if (depositVerified > 0 && paystackRef && !depositSplitToSalon) {
       adminDb.collection('settings').doc(tenantId).get().then(async settingsDoc => {
         const recipientCode = settingsDoc.data()?.paystackRecipientCode
         if (recipientCode) {

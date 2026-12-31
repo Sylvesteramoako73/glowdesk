@@ -31,6 +31,14 @@ export type SalonSettings = {
   payoutMomoNumber?:       string
   payoutNetwork?:          MomoNetwork
   paystackRecipientCode?:  string
+  // Paystack subaccount: deposits settle straight to the salon
+  paystackSubaccountCode?: string
+  settlementType?:         'mobile_money' | 'bank'
+  settlementBankCode?:     string
+  settlementBankName?:     string
+  settlementAccountLast4?: string
+  settlementAccountName?:  string | null
+  settlementUpdatedAt?:    string
 }
 
 export type TenantPlan = 'trial' | 'starter' | 'pro' | 'enterprise'

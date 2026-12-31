@@ -71,6 +71,7 @@ export type VerifiedPayment = {
   reference?: string
   metadata?: Record<string, unknown>
   customerCode?: string
+  subaccountCode?: string    // set when the payment was split to a salon's subaccount
   error?: string
 }
 
@@ -107,6 +108,7 @@ export async function verifyPayment(reference: string, secretKeyOverride?: strin
     reference:    json.data.reference,
     metadata:     (metadata && typeof metadata === 'object') ? metadata : {},
     customerCode: json.data.customer?.customer_code,
+    subaccountCode: json.data.subaccount?.subaccount_code ?? undefined,
   }
 }
 
@@ -159,4 +161,70 @@ export async function initiateTransfer(data: {
   const json = await res.json()
   if (!res.ok || !json.status) return { success: false, error: json.message ?? 'Transfer failed' }
   return { success: true, transferCode: json.data.transfer_code }
+}
+
+// ── Subaccounts: each salon's deposits settle straight to its own bank or MoMo ──
+
+export type SettlementBank = { code: string; name: string; type: 'mobile_money' | 'bank' }
+
+function secret() {
+  const k = process.env.PAYSTACK_SECRET_KEY
+  if (!k) throw new Error('Payment not configured')
+  return k
+}
+
+export async function listGhanaSettlementBanks(): Promise<SettlementBank[]> {
+  const res  = await fetch('https://api.paystack.co/bank?currency=GHS&perPage=200', {
+    headers: { Authorization: `Bearer ${secret()}` },
+    next: { revalidate: 86400 },
+  })
+  const json = await res.json()
+  if (!res.ok || !json.status) throw new Error(json.message ?? 'Could not load banks')
+  return (json.data as any[])
+    .filter(b => b.active !== false && b.code)
+    .map(b => ({ code: String(b.code), name: String(b.name), type: b.type === 'mobile_money' ? 'mobile_money' as const : 'bank' as const }))
+    .sort((a, b) => a.name.localeCompare(b.name))
+}
+
+/** Looks up the registered name on an account. Returns null when Paystack can't check it. */
+export async function resolveAccountName(accountNumber: string, bankCode: string): Promise<string | null> {
+  const res = await fetch(
+    `https://api.paystack.co/bank/resolve?account_number=${encodeURIComponent(accountNumber)}&bank_code=${encodeURIComponent(bankCode)}`,
+    { headers: { Authorization: `Bearer ${secret()}` }, cache: 'no-store' },
+  )
+  const json = await res.json().catch(() => null)
+  if (!res.ok || !json?.status) return null
+  return json.data?.account_name ?? null
+}
+
+export async function upsertSubaccount(opts: {
+  existingCode?: string | null
+  businessName: string
+  bankCode: string
+  accountNumber: string
+  platformPercent: number
+  contactEmail?: string
+  contactPhone?: string
+}): Promise<{ success: boolean; subaccountCode?: string; accountName?: string; error?: string }> {
+  const body = {
+    business_name:         opts.businessName,
+    settlement_bank:       opts.bankCode,
+    account_number:        opts.accountNumber,
+    percentage_charge:     opts.platformPercent,
+    primary_contact_email: opts.contactEmail || undefined,
+    primary_contact_phone: opts.contactPhone || undefined,
+  }
+  const url    = opts.existingCode ? `https://api.paystack.co/subaccount/${encodeURIComponent(opts.existingCode)}` : 'https://api.paystack.co/subaccount'
+  const res    = await fetch(url, {
+    method:  opts.existingCode ? 'PUT' : 'POST',
+    headers: { Authorization: `Bearer ${secret()}`, 'Content-Type': 'application/json' },
+    body:    JSON.stringify(body),
+  })
+  const json = await res.json().catch(() => null)
+  if (!res.ok || !json?.status) return { success: false, error: json?.message ?? 'Paystack could not save this account' }
+  return {
+    success:        true,
+    subaccountCode: json.data.subaccount_code ?? opts.existingCode ?? undefined,
+    accountName:    json.data.account_name ?? undefined,
+  }
 }

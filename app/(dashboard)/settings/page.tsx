@@ -659,7 +659,7 @@ export default function SettingsPage() {
 
         {/* Payout */}
         {myRole === 'owner' && (
-          <Section title="MoMo Payout Account" description="Connect your Mobile Money number so deposit payments from client bookings go directly to your phone.">
+          <Section title="Where deposits are paid" description="Connect your MoMo wallet or bank account. When a client pays a deposit while booking online, it settles straight to you.">
             <PayoutSection />
           </Section>
         )}

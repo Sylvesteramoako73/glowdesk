@@ -19,7 +19,7 @@ export default async function PublicBookingPage({ params }: { params: { slug: st
   const data = await getPublicSalonData(params.slug)
   if (!data) notFound()
 
-  const { tenantId, salonName, settings, services, staff, locations, packages } = data
+  const { tenantId, salonName, settings, services, staff, locations, packages, depositSubaccount, depositsEnabled } = data
   const hasWhatsApp = !!settings.whatsappNumber
   const hasPhone    = !!settings.phone
   const hasAddress  = !!settings.address
@@ -113,7 +113,8 @@ export default async function PublicBookingPage({ params }: { params: { slug: st
             staff={staff}
             locations={locations}
             packages={packages}
-            depositPct={settings.depositPct ?? 0}
+            depositPct={depositsEnabled ? (settings.depositPct ?? 0) : 0}
+            depositSubaccount={depositSubaccount}
           />
         )}
       </div>

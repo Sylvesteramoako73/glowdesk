@@ -13,6 +13,7 @@ declare global {
       setup(options: {
         key: string; email: string; amount: number; currency: string
         ref: string; metadata?: Record<string, unknown>
+        subaccount?: string; bearer?: 'subaccount' | 'account'
         onClose?: () => void
         callback: (response: { reference: string }) => void
       }): { openIframe(): void }
@@ -49,9 +50,10 @@ type Props = {
   locations:  Location[]
   packages:   ServicePackage[]
   depositPct: number
+  depositSubaccount?: string | null
 }
 
-export function PublicBookingView({ tenantId, salonName: _salonName, services, staff, locations, packages, depositPct }: Props) {
+export function PublicBookingView({ tenantId, salonName: _salonName, services, staff, locations, packages, depositPct, depositSubaccount }: Props) {
   const multiLocation = locations.length > 1
 
   const [step, setStep]           = useState(1)
@@ -152,6 +154,9 @@ export function PublicBookingView({ tenantId, salonName: _salonName, services, s
       currency: 'GHS',
       ref,
       metadata: { name, phone, tenantId },
+      // Split at payment time: the deposit settles straight to the salon's own account.
+      // The salon's share pays the Paystack fee.
+      ...(depositSubaccount ? { subaccount: depositSubaccount, bearer: 'subaccount' as const } : {}),
       onClose:  () => {},
       callback: async (response) => {
         setDepositPaid(true)

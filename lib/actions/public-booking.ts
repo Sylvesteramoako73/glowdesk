@@ -12,6 +12,8 @@ export type PublicSalonData = {
   staff: Staff[]
   locations: Location[]
   packages: ServicePackage[]
+  depositSubaccount: string | null   // salon's Paystack subaccount; deposits split straight to it
+  depositsEnabled: boolean           // false when the salon has nowhere to receive deposits yet
 }
 
 export async function getPublicSalonData(slug: string): Promise<PublicSalonData | null> {
@@ -40,7 +42,13 @@ export async function getPublicSalonData(slug: string): Promise<PublicSalonData 
     .map(d => docData(d) as Staff)
     .sort((a, b) => a.name.localeCompare(b.name))
 
-  const settings  = (settingsDoc.data() ?? {}) as SalonSettings
+  const rawSettings = (settingsDoc.data() ?? {}) as SalonSettings
+  const depositSubaccount = rawSettings.paystackSubaccountCode ?? null
+  const depositsEnabled   = !!depositSubaccount || !!rawSettings.paystackRecipientCode
+  // Public page: never send payout details, emails or internal codes to the browser
+  const settings = Object.fromEntries(
+    Object.entries(rawSettings).filter(([k]) => !/^(paystack|payout|settlement)/.test(k))
+  ) as SalonSettings
   const salonName = settings.salonName || tenantData.name || 'Salon'
 
   const locations = locationsSnap.docs
@@ -52,5 +60,5 @@ export async function getPublicSalonData(slug: string): Promise<PublicSalonData 
     .map(d => docData(d) as ServicePackage)
     .sort((a, b) => a.name.localeCompare(b.name))
 
-  return { tenantId, salonName, settings, services, staff, locations, packages }
+  return { tenantId, salonName, settings, services, staff, locations, packages, depositSubaccount, depositsEnabled }
 }
