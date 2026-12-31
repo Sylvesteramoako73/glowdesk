@@ -3,7 +3,7 @@ import { verifyAdminSession } from '@/lib/admin-auth'
 import { adminDb } from '@/lib/firebase-admin'
 import { sendAdminMessage, sendAdminTest, inQuietHours } from '@/lib/services/platform-messages'
 import { SUPPORT_PHONE_LABEL } from '@/lib/support'
-import { mnotifyKeyInfo } from '@/lib/services/messaging'
+import { mnotifyKeyInfo, checkMnotifyKey } from '@/lib/services/messaging'
 
 export const dynamic = 'force-dynamic'
 
@@ -46,6 +46,8 @@ export async function POST(req: NextRequest) {
 
   const body = await req.json().catch(() => ({}))
   const message = String(body.message ?? '').trim()
+
+  if (body.mode === 'check') return NextResponse.json(await checkMnotifyKey())
 
   if (body.mode === 'test') {
     const r = await sendAdminTest(message || undefined)

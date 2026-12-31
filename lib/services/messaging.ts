@@ -29,6 +29,20 @@ export function mnotifyKeyInfo() {
   return { set: !!raw, length: k.length, hadExtraCharacters: raw.length !== k.length }
 }
 
+/** Asks mNotify for the text balance with the saved key. Sends nothing. Never returns the key. */
+export async function checkMnotifyKey() {
+  const key = mnotifyKey()
+  if (!key) return { ok: false, reason: 'No key saved' }
+  try {
+    const res  = await fetch(`https://api.mnotify.com/api/balance/sms?key=${encodeURIComponent(key)}`, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(10000) })
+    const data = await res.json().catch(() => null) as any
+    if (res.ok && (data?.status === 'success' || data?.balance !== undefined)) return { ok: true, balance: data?.balance ?? null, bonus: data?.bonus ?? null }
+    return { ok: false, reason: `${data?.message ?? 'refused'}${data?.code ? ` (code ${data.code})` : ''} [HTTP ${res.status}]` }
+  } catch (err: any) {
+    return { ok: false, reason: err.name === 'TimeoutError' ? 'mNotify timed out' : err.message }
+  }
+}
+
 async function sendSMSViaMnotify(to: string, body: string): Promise<SendResult & { credits?: number }> {
   const key    = mnotifyKey()
   const sender = (process.env.MNOTIFY_SENDER_ID || 'GlowDesk').slice(0, 11)
