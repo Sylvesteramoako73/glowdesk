@@ -5,7 +5,12 @@ import { processAllAutomations } from '@/lib/services/automation-engine'
 // Protect with a secret header:  Authorization: Bearer <CRON_SECRET>
 export async function GET(request: Request) {
   const auth   = request.headers.get('authorization') ?? ''
-  const secret = process.env.CRON_SECRET ?? 'dev-cron-secret'
+  const secret = process.env.CRON_SECRET
+  if (!secret) {
+    // Never fall back to a built in password: without CRON_SECRET the job stays locked.
+    console.error('[CRON] CRON_SECRET is not set, refusing to run')
+    return NextResponse.json({ error: 'Cron is not configured' }, { status: 503 })
+  }
 
   if (auth !== `Bearer ${secret}`) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })

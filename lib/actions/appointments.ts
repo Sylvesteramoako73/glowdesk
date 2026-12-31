@@ -1,4 +1,5 @@
 'use server'
+import { assertOwned } from '@/lib/tenant-guard'
 import { revalidatePath } from 'next/cache'
 import { adminDb, docData } from '@/lib/firebase-admin'
 import { AppointmentSchema, POSSaleSchema } from '@/lib/validation'
@@ -67,6 +68,8 @@ export async function createAppointment(data: {
   date: string; startTime: string; endTime: string
   duration: number; totalPrice: number; serviceIds: string[]; notes?: string
 }): Promise<Appointment> {
+  await assertOwned('clients', data.clientId)
+  if (data.staffId) await assertOwned('staff', data.staffId)
   const tenantId = await getTenantId()
   const parsed   = AppointmentSchema.parse(data)
 
@@ -141,6 +144,7 @@ export async function createAppointment(data: {
 }
 
 export async function updateAppointmentStatus(id: string, status: string): Promise<Appointment> {
+  await assertOwned('appointments', id)
   const now = new Date().toISOString()
   await apts().doc(id).update({ status, updatedAt: now })
 
@@ -174,6 +178,7 @@ export async function recordAppointmentPayment(
   id: string,
   data: { paymentMethod: 'cash' | 'card' | 'momo' | 'bank_transfer'; discountPct?: number; paystackRef?: string }
 ): Promise<Appointment> {
+  await assertOwned('appointments', id)
   const tenantId = await getTenantId()
   const now      = new Date()
   const nowStr   = now.toISOString()
@@ -241,6 +246,7 @@ export async function recordAppointmentPayment(
 }
 
 export async function deleteAppointment(id: string) {
+  await assertOwned('appointments', id)
   await apts().doc(id).update({ status: 'cancelled', updatedAt: new Date().toISOString() })
   revalidatePath('/appointments')
 }

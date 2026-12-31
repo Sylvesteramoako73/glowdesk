@@ -46,6 +46,9 @@ export type Tenant = {
   subscriptionStatus: SubscriptionStatus
   paystackCustomerCode: string | null
   paystackSubscriptionCode: string | null
+  currentPeriodEnd?: string | null   // ISO time the paid month ends; missing on salons that paid before this field existed
+  lastPaymentRef?: string | null
+  lastPaymentAt?: string | null
   createdAt: string
   updatedAt: string
 }

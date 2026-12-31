@@ -14,6 +14,7 @@ export async function GET() {
     plan:               tenant.plan,
     subscriptionStatus: tenant.subscriptionStatus,
     trialEndsAt:        tenant.trialEndsAt,
+    currentPeriodEnd:   tenant.currentPeriodEnd ?? null,
     salonName:          tenant.name,
     slug:               tenant.slug,
   })

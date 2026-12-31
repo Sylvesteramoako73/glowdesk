@@ -1,4 +1,5 @@
 'use server'
+import { assertOwned, requireOwner, requireTenantUser } from '@/lib/tenant-guard'
 import { revalidatePath } from 'next/cache'
 import { adminDb, docData } from '@/lib/firebase-admin'
 import { getTenantId } from '@/lib/auth'
@@ -36,6 +37,7 @@ export async function getAutomationStats(): Promise<AutomationWithStats[]> {
 }
 
 export async function toggleAutomation(id: string): Promise<Automation> {
+  await assertOwned('automations', id)
   const doc = await adminDb.collection('automations').doc(id).get()
   const current = doc.data()!.isActive
   await adminDb.collection('automations').doc(id).update({ isActive: !current, updatedAt: new Date().toISOString() })
@@ -47,6 +49,7 @@ export async function createAutomation(data: {
   name: string; description?: string; trigger: string; channel: string
   delayMinutes: number; messageTemplate: string; conditionJson?: string
 }): Promise<Automation> {
+  await requireTenantUser()
   const tenantId = await getTenantId()
   const ref = adminDb.collection('automations').doc()
   const now = new Date().toISOString()
@@ -68,20 +71,24 @@ export async function updateAutomation(id: string, data: {
   name?: string; description?: string; messageTemplate?: string
   isActive?: boolean; channel?: string; delayMinutes?: number
 }): Promise<Automation> {
+  await assertOwned('automations', id)
   await adminDb.collection('automations').doc(id).update({ ...data, updatedAt: new Date().toISOString() })
   revalidatePath('/automations')
   return docData(await adminDb.collection('automations').doc(id).get()) as Automation
 }
 
 export async function deleteAutomation(id: string) {
+  await assertOwned('automations', id)
   await adminDb.collection('automations').doc(id).delete()
   revalidatePath('/automations')
 }
 
 export async function runAutomationManually(id?: string) {
+  const owner = await requireOwner()
+  if (id) await assertOwned('automations', id)
   const { processAllAutomations } = await import('@/lib/services/automation-engine')
   try {
-    const all = await processAllAutomations()
+    const all = await processAllAutomations(owner.tenantId)
     revalidatePath('/automations')
     return id ? all.filter(r => r.automationId === id) : all
   } catch (err: any) {

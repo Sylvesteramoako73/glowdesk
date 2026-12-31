@@ -1,4 +1,5 @@
 'use server'
+import { assertOwned } from '@/lib/tenant-guard'
 import { revalidatePath } from 'next/cache'
 import { adminDb, docData } from '@/lib/firebase-admin'
 import { getTenantId } from '@/lib/auth'
@@ -29,6 +30,7 @@ export async function createTask(data: {
   priority: 'low' | 'medium' | 'high'
   assignedBy: string
 }): Promise<ApprenticeTask> {
+  await assertOwned('apprentices', data.apprenticeId)
   const tenantId = await getTenantId()
   const ref = adminDb.collection('apprenticeTasks').doc()
   const now = new Date().toISOString()
@@ -51,6 +53,7 @@ export async function createTask(data: {
 }
 
 export async function updateTaskStatus(id: string, status: ApprenticeTask['status']): Promise<void> {
+  await assertOwned('apprenticeTasks', id)
   await adminDb.collection('apprenticeTasks').doc(id).update({
     status,
     completedAt: status === 'completed' ? new Date().toISOString() : null,
@@ -60,6 +63,7 @@ export async function updateTaskStatus(id: string, status: ApprenticeTask['statu
 }
 
 export async function deleteTask(id: string): Promise<void> {
+  await assertOwned('apprenticeTasks', id)
   await adminDb.collection('apprenticeTasks').doc(id).delete()
   revalidatePath('/apprentices')
 }

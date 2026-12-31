@@ -1,36 +1,22 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getSessionUser } from '@/lib/auth'
-import { updateTenantPlan } from '@/lib/actions/tenants'
+import { applyPlanPayment } from '@/lib/billing'
 
 export async function POST(req: NextRequest) {
   const user = await getSessionUser()
   if (!user?.tenantId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  if (user.role !== 'owner') return NextResponse.json({ error: 'Only the salon owner can pay' }, { status: 403 })
 
-  const { reference, plan } = await req.json()
-  if (!reference || !plan) return NextResponse.json({ error: 'Missing fields' }, { status: 400 })
-
-  const secretKey = process.env.PAYSTACK_PLATFORM_SECRET_KEY
-  if (!secretKey) {
-    // Mock mode — just upgrade the plan
-    await updateTenantPlan(user.tenantId, { plan, subscriptionStatus: 'active' })
-    return NextResponse.json({ ok: true, mock: true })
+  const { reference } = await req.json().catch(() => ({}))
+  if (!reference || typeof reference !== 'string') {
+    return NextResponse.json({ error: 'Missing payment reference' }, { status: 400 })
   }
 
-  // Verify with Paystack
-  const res  = await fetch(`https://api.paystack.co/transaction/verify/${reference}`, {
-    headers: { Authorization: `Bearer ${secretKey}` },
-  })
-  const data = await res.json()
-
-  if (!data.status || data.data?.status !== 'success') {
-    return NextResponse.json({ error: 'Payment not successful' }, { status: 400 })
+  // The plan, salon and amount all come from Paystack's record, never from the browser
+  const result = await applyPlanPayment({ reference, expectedTenantId: user.tenantId })
+  if (!result.ok) {
+    console.error('[billing/verify]', reference, result.error)
+    return NextResponse.json({ error: result.error }, { status: result.status })
   }
-
-  await updateTenantPlan(user.tenantId, {
-    plan,
-    subscriptionStatus:   'active',
-    paystackCustomerCode: data.data?.customer?.customer_code ?? undefined,
-  })
-
-  return NextResponse.json({ ok: true })
+  return NextResponse.json({ ok: true, plan: result.plan, periodEnd: result.periodEnd })
 }

@@ -1,4 +1,6 @@
-'use server'
+// Server only module. Deliberately NOT 'use server': these functions change plans and create
+// accounts, so they must never be callable from the browser as server actions.
+import 'server-only'
 import { adminDb, adminAuth } from '@/lib/firebase-admin'
 import type { Tenant, TenantPlan } from '@/lib/types'
 

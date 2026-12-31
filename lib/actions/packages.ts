@@ -1,4 +1,5 @@
 'use server'
+import { assertOwned, requireTenantUser } from '@/lib/tenant-guard'
 import { revalidatePath } from 'next/cache'
 import { adminDb, docData } from '@/lib/firebase-admin'
 import { getTenantId } from '@/lib/auth'
@@ -52,6 +53,7 @@ export async function createPackage(data: {
   items: PackageItem[]
   price: number
 }): Promise<ServicePackage> {
+  await requireTenantUser()
   const tenantId = await getTenantId()
   if (!tenantId) throw new Error('Unauthorized')
   const now = new Date().toISOString()
@@ -76,6 +78,7 @@ export async function createPackage(data: {
 export async function updatePackage(id: string, data: Partial<{
   name: string; description: string; items: PackageItem[]; price: number; isActive: boolean
 }>): Promise<void> {
+  await assertOwned('packages', id)
   const updates: Record<string, unknown> = { ...data, updatedAt: new Date().toISOString() }
   if (data.items) {
     updates.totalDuration = data.items.reduce((s, i) => s + i.duration, 0)
@@ -86,6 +89,7 @@ export async function updatePackage(id: string, data: Partial<{
 }
 
 export async function deletePackage(id: string): Promise<void> {
+  await assertOwned('packages', id)
   await adminDb.collection('packages').doc(id).update({ isActive: false, updatedAt: new Date().toISOString() })
   revalidatePath('/services')
 }

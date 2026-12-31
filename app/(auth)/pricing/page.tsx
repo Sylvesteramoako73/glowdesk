@@ -61,6 +61,7 @@ export default function PricingPage() {
   const [, setLoading]          = useState(true)
   const [paying, setPaying]     = useState<string | null>(null)
   const [success, setSuccess]   = useState<string | null>(null)
+  const [payError, setPayError] = useState<string | null>(null)
 
   useEffect(() => {
     fetch('/api/auth/me').then(r => r.ok ? r.json() : null).then(d => {
@@ -97,17 +98,21 @@ export default function PricingPage() {
       email:    user?.email ?? 'billing@glowdesk.app',
       amount:   plan.priceGHS * 100,
       currency: 'GHS',
-      ref:      `BEAUTYOS-${plan.id.toUpperCase()}-${Date.now()}`,
+      ref:      `GLOWDESK-${plan.id.toUpperCase()}-${Date.now()}`,
       metadata: { plan: plan.id, tenantId: user?.tenantId },
       channels: ['card', 'mobile_money', 'bank'],
       onSuccess: async (tx: { reference: string }) => {
+        setPayError(null)
         const res = await fetch('/api/billing/verify', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ reference: tx.reference, plan: plan.id }),
+          body: JSON.stringify({ reference: tx.reference }),
         })
         if (res.ok) {
           setSuccess(plan.name)
+        } else {
+          const j = await res.json().catch(() => ({}))
+          setPayError(`${j.error ?? 'We could not confirm your payment.'} Your reference is ${tx.reference}. Please send it to us on WhatsApp and we will sort it out.`)
         }
         setPaying(null)
       },
@@ -162,6 +167,10 @@ export default function PricingPage() {
               <p className="text-sm text-green-700">Your subscription is active. <Link href="/" className="underline">Go to dashboard →</Link></p>
             </div>
           </div>
+        )}
+
+        {payError && (
+          <div className="mb-8 px-5 py-4 bg-red-50 border border-red-200 rounded-xl text-sm text-red-800">{payError}</div>
         )}
 
         {/* Plans */}

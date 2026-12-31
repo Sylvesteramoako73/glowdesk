@@ -1,4 +1,5 @@
 'use server'
+import { assertOwned, requireTenantUser } from '@/lib/tenant-guard'
 import { revalidatePath } from 'next/cache'
 import { adminDb, docData } from '@/lib/firebase-admin'
 import { LocationSchema } from '@/lib/validation'
@@ -23,6 +24,7 @@ export async function getLocations(): Promise<Location[]> {
 }
 
 export async function createLocation(data: { name: string; address: string; phone: string }): Promise<Location> {
+  await requireTenantUser()
   const tenantId = await getTenantId()
   const parsed = LocationSchema.parse(data)
   const ref = adminDb.collection('locations').doc()
@@ -34,12 +36,14 @@ export async function createLocation(data: { name: string; address: string; phon
 }
 
 export async function updateLocation(id: string, data: { name?: string; address?: string; phone?: string }) {
+  await assertOwned('locations', id)
   const parsed = LocationSchema.partial().parse(data)
   await adminDb.collection('locations').doc(id).update(parsed)
   revalidatePath('/locations')
 }
 
 export async function deleteLocation(id: string) {
+  await assertOwned('locations', id)
   await adminDb.collection('locations').doc(id).update({ isActive: false })
   revalidatePath('/locations')
 }

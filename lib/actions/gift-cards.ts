@@ -1,4 +1,5 @@
 'use server'
+import { assertOwned, requireTenantUser } from '@/lib/tenant-guard'
 import { revalidatePath } from 'next/cache'
 import { adminDb, docData } from '@/lib/firebase-admin'
 import { getTenantId } from '@/lib/auth'
@@ -66,6 +67,7 @@ export async function getGiftCardByCode(code: string): Promise<GiftCard | null> 
 export async function issueGiftCard(data: {
   initialValue: number; issuedTo: string; issuedBy: string; note?: string; expiresAt?: string | null
 }): Promise<GiftCard> {
+  await requireTenantUser()
   const tenantId = await getTenantId()
   const parsed = IssueSchema.parse(data)
   const ref    = adminDb.collection('giftCards').doc()
@@ -126,6 +128,7 @@ export async function redeemGiftCard(code: string, amount: number, appointmentId
 }
 
 export async function voidGiftCard(id: string) {
+  await assertOwned('giftCards', id)
   await adminDb.collection('giftCards').doc(id).update({ isActive: false })
   revalidatePath('/gift-cards')
 }

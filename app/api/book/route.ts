@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { adminDb } from '@/lib/firebase-admin'
-import { createNotification } from '@/lib/actions/notifications'
 import { rateLimit } from '@/lib/rate-limit'
 import { sendMessage } from '@/lib/services/messaging'
 import { verifyPayment } from '@/lib/services/paystack'
@@ -13,7 +12,7 @@ const CORS = {
 }
 
 const BookSchema = z.object({
-  tenantId:      z.string().min(1).max(128).optional(),
+  tenantId:      z.string().min(1).max(128),
   serviceIds:    z.array(z.string().min(1).max(128)).min(1).max(10),
   staffId:       z.string().min(1).max(128),
   locationId:    z.string().max(128).optional().nullable(),
@@ -28,6 +27,10 @@ const BookSchema = z.object({
   paystackRef:   z.string().max(200).optional(),
   bookingRef:    z.string().max(100).optional(),
 })
+
+function escapeHtml(v: string) {
+  return v.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!))
+}
 
 export async function OPTIONS() {
   return new NextResponse(null, { status: 204, headers: CORS })
@@ -45,33 +48,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: parsed.error.errors[0]?.message ?? 'Invalid input' }, { status: 400, headers: CORS })
     }
     const { tenantId, serviceIds, staffId, locationId, date, startTime, name, phone, email, notes,
-            depositPaid, depositAmount, paystackRef, bookingRef } = parsed.data
-
-    // Verify Paystack deposit when reference provided
-    if (paystackRef && depositPaid) {
-      const verification = await verifyPayment(paystackRef)
-      if (!verification.success || !verification.paid) {
-        return NextResponse.json(
-          { error: 'Deposit payment could not be verified. Please try again.' },
-          { status: 402, headers: CORS }
-        )
-      }
-      // Transfer deposit to salon's MoMo account (fire-and-forget)
-      if (tenantId && depositAmount && depositAmount > 0) {
-        adminDb.collection('settings').doc(tenantId).get().then(async settingsDoc => {
-          const recipientCode = settingsDoc.data()?.paystackRecipientCode
-          if (recipientCode) {
-            const { initiateTransfer } = await import('@/lib/services/paystack')
-            initiateTransfer({
-              amountGHS:     depositAmount,
-              recipientCode,
-              reason:        `Deposit for ${name} booking`,
-              reference:     `dep_${paystackRef}`,
-            }).catch(e => console.error('[momo-transfer]', e))
-          }
-        }).catch(e => console.error('[momo-settings]', e))
-      }
-    }
+            depositPaid, paystackRef, bookingRef } = parsed.data
 
     // Idempotency — if Paystack succeeded but the network dropped, return the existing booking
     if (bookingRef) {
@@ -82,10 +59,19 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // Fetch services
+    // The salon must exist
+    const tenantDoc = await adminDb.collection('tenants').doc(tenantId).get()
+    if (!tenantDoc.exists) {
+      return NextResponse.json({ error: 'Salon not found' }, { status: 404, headers: CORS })
+    }
+
+    // Fetch services, and only accept this salon's own active services
     const serviceSnaps = await Promise.all(
       serviceIds.map((id: string) => adminDb.collection('services').doc(id).get())
     )
+    if (serviceSnaps.some(s => !s.exists || s.data()?.tenantId !== tenantId || s.data()?.isActive === false)) {
+      return NextResponse.json({ error: 'One of the selected services is not available.' }, { status: 400, headers: CORS })
+    }
     const services = serviceSnaps.map(s => ({
       serviceId: s.id, name: s.data()?.name ?? '', price: s.data()?.price ?? 0, duration: s.data()?.duration ?? 0,
     }))
@@ -93,18 +79,63 @@ export async function POST(req: NextRequest) {
     const totalPrice = services.reduce((s, sv) => s + sv.price, 0)
     const duration   = services.reduce((s, sv) => s + sv.duration, 0)
 
-    // Resolve staff
+    // Resolve staff, only from this salon
     let resolvedStaffId = staffId
     let staffName       = 'Any Available'
     if (staffId && staffId !== 'any') {
       const staffDoc = await adminDb.collection('staff').doc(staffId).get()
+      if (!staffDoc.exists || staffDoc.data()?.tenantId !== tenantId) {
+        return NextResponse.json({ error: 'That stylist is not available.' }, { status: 400, headers: CORS })
+      }
       staffName      = staffDoc.data()?.name ?? 'Staff'
     } else {
-      const staffSnap = await adminDb.collection('staff').where('isActive', '==', true).get()
-      const available = staffSnap.docs.filter(d => d.data().isAvailable)
-      const picked    = available[0] ?? staffSnap.docs[0]
+      const staffSnap = await adminDb.collection('staff')
+        .where('tenantId', '==', tenantId)
+        .where('isActive', '==', true)
+        .get()
+      const inBranch  = staffSnap.docs.filter(d => !locationId || !d.data().locationId || d.data().locationId === locationId)
+      const available = inBranch.filter(d => d.data().isAvailable)
+      const picked    = available[0] ?? inBranch[0]
       resolvedStaffId = picked?.id ?? ''
       staffName       = picked?.data()?.name ?? 'Staff'
+    }
+
+    // Verify the deposit with Paystack. The amount, salon and reference all come from Paystack,
+    // never from the browser, and each payment can only be used for one booking.
+    let depositVerified = 0
+    if (depositPaid || paystackRef) {
+      if (!paystackRef) {
+        return NextResponse.json({ error: 'Deposit payment reference is missing.' }, { status: 400, headers: CORS })
+      }
+      const v = await verifyPayment(paystackRef)
+      const metaTenant = String(v.metadata?.tenantId ?? '')
+      const okPayment =
+        v.success && v.paid &&
+        (v.currency ?? 'GHS') === 'GHS' &&
+        metaTenant === tenantId &&
+        v.amount > 0 &&
+        v.amount <= totalPrice + 0.01
+      if (!okPayment) {
+        console.error('[book] deposit rejected', paystackRef, { success: v.success, paid: v.paid, amount: v.amount, metaTenant })
+        return NextResponse.json(
+          { error: 'Deposit payment could not be verified. Please contact the salon.' },
+          { status: 402, headers: CORS }
+        )
+      }
+      // Claim the reference once; a second booking with the same payment is refused
+      try {
+        await adminDb.collection('depositPayments').doc(paystackRef).create({
+          tenantId, amountGHS: v.amount, bookingRef: bookingRef ?? null, createdAt: new Date().toISOString(),
+        })
+      } catch {
+        if (bookingRef) {
+          const existing = await adminDb.collection('appointments')
+            .where('bookingRef', '==', bookingRef).limit(1).get()
+          if (!existing.empty) return NextResponse.json({ id: existing.docs[0].id }, { headers: CORS })
+        }
+        return NextResponse.json({ error: 'This deposit payment has already been used.' }, { status: 409, headers: CORS })
+      }
+      depositVerified = v.amount
     }
 
     // Double-booking check — query same staff + date, check overlap in memory
@@ -143,7 +174,7 @@ export async function POST(req: NextRequest) {
 
     const ref = adminDb.collection('appointments').doc()
     await ref.set({
-      tenantId:      tenantId ?? null,
+      tenantId,
       clientId:      '',
       clientName:    name,
       clientPhone:   phone,
@@ -154,19 +185,42 @@ export async function POST(req: NextRequest) {
       date, startTime, endTime, duration,
       totalPrice,
       status:        'pending',
-      paymentStatus: depositPaid ? 'partial' : 'pending',
+      paymentStatus: depositVerified > 0 ? 'partial' : 'pending',
       notes:         notes || null,
       services,
       isOnlineBooking: true,
       bookerEmail:   email  || null,
-      depositPaid:   depositPaid   ?? false,
-      depositAmount: depositAmount ?? 0,
+      depositPaid:   depositVerified > 0,
+      depositAmount: depositVerified,
       paystackRef:   paystackRef   ?? null,
       bookingRef:    bookingRef    ?? null,
       createdAt: now, updatedAt: now,
     })
 
-    await createNotification({
+    // Send the verified deposit to the salon's MoMo (fire and forget), never more than was paid
+    if (depositVerified > 0 && paystackRef) {
+      adminDb.collection('settings').doc(tenantId).get().then(async settingsDoc => {
+        const recipientCode = settingsDoc.data()?.paystackRecipientCode
+        if (recipientCode) {
+          const { initiateTransfer } = await import('@/lib/services/paystack')
+          const t = await initiateTransfer({
+            amountGHS:     depositVerified,
+            recipientCode,
+            reason:        `Deposit for ${name} booking`,
+            reference:     `dep_${paystackRef}`,
+          })
+          await adminDb.collection('depositPayments').doc(paystackRef).update({
+            appointmentId: ref.id, transferOk: t.success, transferError: t.error ?? null,
+          }).catch(() => {})
+        }
+      }).catch(e => console.error('[momo-transfer]', e))
+    }
+
+    // Written directly so the notification reaches this salon (the visitor has no session)
+    await adminDb.collection('notifications').add({
+      tenantId,
+      read:      false,
+      createdAt: new Date().toISOString(),
       type:  'booking_request',
       title: 'New Booking Request',
       body:  `${name} requested ${services.map(s => s.name).join(', ')} on ${date} at ${startTime}`,
@@ -219,7 +273,7 @@ export async function POST(req: NextRequest) {
         </tr>
         <tr>
           <td style="padding:36px 40px;">
-            <p style="margin:0 0 8px;font-size:16px;color:#374151;">Hi <strong>${name}</strong>,</p>
+            <p style="margin:0 0 8px;font-size:16px;color:#374151;">Hi <strong>${escapeHtml(name)}</strong>,</p>
             <p style="margin:0 0 28px;font-size:14px;color:#6b7280;line-height:1.6;">Your booking request has been received. We'll confirm it shortly.</p>
             <table width="100%" cellpadding="0" cellspacing="0" style="background:#f9fafb;border-radius:12px;padding:20px;border:1px solid #e5e7eb;">
               <tr><td style="padding:8px 0;border-bottom:1px solid #e5e7eb;">

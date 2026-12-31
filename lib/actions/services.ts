@@ -1,4 +1,5 @@
 'use server'
+import { assertOwned, requireTenantUser } from '@/lib/tenant-guard'
 import { revalidatePath } from 'next/cache'
 import { adminDb, docData } from '@/lib/firebase-admin'
 import { ServiceSchema } from '@/lib/validation'
@@ -49,6 +50,7 @@ export async function createService(data: {
   name: string; category: string; description?: string
   duration: number; price: number; isPopular?: boolean
 }): Promise<Service> {
+  await requireTenantUser()
   const tenantId = await getTenantId()
   const parsed = ServiceSchema.parse(data)
   const ref = adminDb.collection('services').doc()
@@ -71,6 +73,7 @@ export async function updateService(id: string, data: {
   name?: string; category?: string; description?: string
   duration?: number; price?: number; isPopular?: boolean
 }): Promise<Service> {
+  await assertOwned('services', id)
   const parsed = ServiceSchema.partial().parse(data)
   await adminDb.collection('services').doc(id).update({ ...parsed, updatedAt: new Date().toISOString() })
   revalidatePath('/services')
@@ -79,6 +82,7 @@ export async function updateService(id: string, data: {
 }
 
 export async function deleteService(id: string) {
+  await assertOwned('services', id)
   await adminDb.collection('services').doc(id).update({ isActive: false, updatedAt: new Date().toISOString() })
   revalidatePath('/services')
 }

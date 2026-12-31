@@ -272,8 +272,12 @@ async function processReviewRequest(auto: any): Promise<ProcessResult> {
   return result
 }
 
-export async function processAllAutomations(): Promise<ProcessResult[]> {
-  const snap    = await adminDb.collection('automations').where('isActive', '==', true).get()
+export async function processAllAutomations(tenantId?: string): Promise<ProcessResult[]> {
+  // With a tenantId, only that salon's automations run (manual run from the dashboard).
+  // Without one, every salon's automations run (the scheduled job only).
+  let query = adminDb.collection('automations').where('isActive', '==', true)
+  if (tenantId) query = query.where('tenantId', '==', tenantId)
+  const snap    = await query.get()
   const results: ProcessResult[] = []
 
   for (const doc of snap.docs) {

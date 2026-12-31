@@ -1,4 +1,5 @@
 'use server'
+import { assertOwned } from '@/lib/tenant-guard'
 import { revalidatePath } from 'next/cache'
 import { adminDb, docData } from '@/lib/firebase-admin'
 import { getTenantId } from '@/lib/auth'
@@ -23,6 +24,7 @@ export async function logAttendance(data: {
   notes?: string
   recordedBy: string
 }): Promise<AttendanceRecord> {
+  await assertOwned('apprentices', data.apprenticeId)
   const tenantId = await getTenantId()
   const allSnap = await adminDb.collection('apprenticeAttendance')
     .where('tenantId', '==', tenantId ?? '')

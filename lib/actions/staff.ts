@@ -1,4 +1,5 @@
 'use server'
+import { assertOwned, requireTenantUser } from '@/lib/tenant-guard'
 import { revalidatePath } from 'next/cache'
 import { adminDb, docData } from '@/lib/firebase-admin'
 import { StaffSchema } from '@/lib/validation'
@@ -51,6 +52,7 @@ export async function getStaffWithStats(locationId?: string | null): Promise<Sta
 }
 
 export async function updateStaffAvailability(id: string, isAvailable: boolean) {
+  await assertOwned('staff', id)
   await adminDb.collection('staff').doc(id).update({ isAvailable, updatedAt: new Date().toISOString() })
   revalidatePath('/staff')
   revalidatePath('/')
@@ -61,6 +63,7 @@ export async function createStaff(data: {
   specialties?: string; commissionRate?: number; systemRole?: string
   locationId?: string | null
 }): Promise<Staff> {
+  await requireTenantUser()
   const tenantId = await getTenantId()
   const parsed = StaffSchema.parse({ ...data, commissionRate: data.commissionRate ?? 30 })
   let locationName: string | null = null
@@ -97,6 +100,7 @@ export async function updateStaff(id: string, data: {
   specialties?: string; commissionRate?: number; isActive?: boolean; systemRole?: string
   workingHours?: Record<string, unknown>; locationId?: string | null
 }): Promise<Staff> {
+  await assertOwned('staff', id)
   const { isActive, workingHours, locationId, ...rest } = data
   const parsed = StaffSchema.partial().parse(rest)
   let locationName: string | null | undefined = undefined

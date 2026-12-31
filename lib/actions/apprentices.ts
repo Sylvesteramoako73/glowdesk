@@ -1,4 +1,5 @@
 'use server'
+import { assertOwned } from '@/lib/tenant-guard'
 import { revalidatePath } from 'next/cache'
 import { adminDb, docData, FieldValue } from '@/lib/firebase-admin'
 import { ApprenticeSchema } from '@/lib/validation'
@@ -80,6 +81,7 @@ export async function updateApprentice(id: string, data: {
   expectedGraduationDate?: string | null; programDurationMonths?: number | null
   specialtiesLearning?: string; stipend?: number | null; notes?: string; status?: string
 }): Promise<Apprentice> {
+  await assertOwned('apprentices', id)
   const { status, mentorId, locationId, programDurationMonths, specialtiesLearning, ...rest } = data
   const parsed = ApprenticeSchema.partial().parse(rest)
   let mentorName: string | null | undefined = undefined
@@ -128,6 +130,7 @@ export async function addProgressNote(
   apprenticeId: string,
   note: { note: string; rating: number; addedBy: string }
 ): Promise<void> {
+  await assertOwned('apprentices', apprenticeId)
   const newNote: ProgressNote = {
     id:      Date.now().toString(),
     date:    new Date().toISOString().split('T')[0],
@@ -148,6 +151,7 @@ export async function updateSkillSignOff(
   status: SkillSignOff['status'],
   signedOffBy: string
 ): Promise<void> {
+  await assertOwned('apprentices', apprenticeId)
   const doc = await adminDb.collection('apprentices').doc(apprenticeId).get()
   const existing: SkillSignOff[] = doc.data()?.skillSignOffs ?? []
   const idx = existing.findIndex(s => s.skill === skill)

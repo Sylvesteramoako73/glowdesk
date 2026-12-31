@@ -1,4 +1,5 @@
 'use server'
+import { assertOwned } from '@/lib/tenant-guard'
 import { revalidatePath, unstable_noStore as noStore } from 'next/cache'
 import { adminDb } from '@/lib/firebase-admin'
 import { getTenantId } from '@/lib/auth'
@@ -185,11 +186,13 @@ export async function saveMarketingPost(
 }
 
 export async function updatePostStatus(id: string, status: MarketingPost['status']): Promise<void> {
+  await assertOwned('marketing_posts', id)
   await adminDb.collection('marketing_posts').doc(id).update({ status, updatedAt: new Date().toISOString() })
   revalidatePath('/marketing')
 }
 
 export async function deleteMarketingPost(id: string): Promise<void> {
+  await assertOwned('marketing_posts', id)
   await adminDb.collection('marketing_posts').doc(id).delete()
   revalidatePath('/marketing')
 }

@@ -1,4 +1,5 @@
 'use server'
+import { assertOwned, requireTenantUser } from '@/lib/tenant-guard'
 import { revalidatePath } from 'next/cache'
 import { adminDb, docData } from '@/lib/firebase-admin'
 import { getTenantId } from '@/lib/auth'
@@ -45,6 +46,7 @@ export async function getInventory(): Promise<Product[]> {
 }
 
 export async function createProduct(data: Omit<Product, 'id' | 'isActive' | 'createdAt' | 'updatedAt'>): Promise<Product> {
+  await requireTenantUser()
   const tenantId = await getTenantId()
   const parsed = ProductSchema.parse(data)
   const ref    = adminDb.collection('inventory').doc()
@@ -56,6 +58,7 @@ export async function createProduct(data: Omit<Product, 'id' | 'isActive' | 'cre
 }
 
 export async function updateProduct(id: string, data: Partial<Omit<Product, 'id' | 'createdAt'>>): Promise<Product> {
+  await assertOwned('inventory', id)
   const parsed = ProductSchema.partial().parse(data)
   await adminDb.collection('inventory').doc(id).update({ ...parsed, updatedAt: new Date().toISOString() })
   revalidatePath('/inventory')
@@ -64,6 +67,7 @@ export async function updateProduct(id: string, data: Partial<Omit<Product, 'id'
 }
 
 export async function adjustStock(id: string, delta: number, note?: string): Promise<number> {
+  await assertOwned('inventory', id)
   const doc  = await adminDb.collection('inventory').doc(id).get()
   const data = doc.data()!
   const newLevel = Math.max(0, (data.stockLevel ?? 0) + delta)
@@ -77,6 +81,7 @@ export async function adjustStock(id: string, delta: number, note?: string): Pro
 }
 
 export async function deleteProduct(id: string) {
+  await assertOwned('inventory', id)
   await adminDb.collection('inventory').doc(id).update({ isActive: false, updatedAt: new Date().toISOString() })
   revalidatePath('/inventory')
 }

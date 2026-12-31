@@ -1,4 +1,5 @@
 'use server'
+import { assertOwned, isOwned, requireTenantUser } from '@/lib/tenant-guard'
 import { revalidatePath } from 'next/cache'
 import { adminDb, docData } from '@/lib/firebase-admin'
 import { ClientSchema } from '@/lib/validation'
@@ -15,6 +16,7 @@ export async function getClients(): Promise<Client[]> {
 }
 
 export async function getClient(id: string): Promise<Client | null> {
+  if (!(await isOwned('clients', id))) return null
   const tenantId = await getTenantId()
   if (!tenantId) return null
   const doc = await adminDb.collection('clients').doc(id).get()
@@ -23,6 +25,7 @@ export async function getClient(id: string): Promise<Client | null> {
 }
 
 export async function getClientWithHistory(id: string) {
+  if (!(await isOwned('clients', id))) return null
   const tenantId = await getTenantId()
   if (!tenantId) return null
   const [clientDoc, apptSnap] = await Promise.all([
@@ -43,6 +46,7 @@ export async function getClientWithHistory(id: string) {
 export async function createClient(data: {
   name: string; phone: string; email?: string; notes?: string; tags?: string; dateOfBirth?: string
 }): Promise<Client> {
+  await requireTenantUser()
   const tenantId = await getTenantId()
   const parsed = ClientSchema.parse(data)
   const ref = adminDb.collection('clients').doc()
@@ -74,6 +78,7 @@ export async function createClient(data: {
 export async function updateClient(id: string, data: {
   name?: string; phone?: string; email?: string; notes?: string; tags?: string; loyaltyTier?: string
 }): Promise<Client> {
+  await assertOwned('clients', id)
   const parsed = ClientSchema.partial().parse(data)
   await adminDb.collection('clients').doc(id).update({ ...parsed, updatedAt: new Date().toISOString() })
   revalidatePath('/clients')
@@ -82,6 +87,7 @@ export async function updateClient(id: string, data: {
 }
 
 export async function deleteClient(id: string) {
+  await assertOwned('clients', id)
   await adminDb.collection('clients').doc(id).update({ isActive: false, updatedAt: new Date().toISOString() })
   revalidatePath('/clients')
 }
@@ -96,6 +102,7 @@ export async function adjustLoyaltyPoints(
   reason: 'appointment' | 'manual_add' | 'redemption' | 'bonus',
   note?: string
 ) {
+  await assertOwned('clients', clientId)
   const tenantId = await getTenantId()
   const docRef   = adminDb.collection('clients').doc(clientId)
   const doc      = await docRef.get()
@@ -128,6 +135,7 @@ export async function adjustLoyaltyPoints(
 }
 
 export async function getLoyaltyLog(clientId: string) {
+  if (!(await isOwned('clients', clientId))) return []
   const snap = await adminDb
     .collection('clients').doc(clientId)
     .collection('loyaltyLog')

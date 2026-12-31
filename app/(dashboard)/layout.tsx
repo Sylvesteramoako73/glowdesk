@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { getSessionUser, getEffectiveLocationId } from '@/lib/auth'
 import { getLocations } from '@/lib/actions/locations'
 import { getTenant } from '@/lib/actions/tenants'
+import { paidPeriodActive } from '@/lib/billing'
 import { Sidebar } from '@/components/layout/sidebar'
 import { Topbar } from '@/components/layout/topbar'
 import { ToastProvider } from '@/components/ui/toast'
@@ -26,7 +27,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
 
   // Enforce subscription for owners only
   if (user.role === 'owner' && tenant) {
-    const isActive   = tenant.subscriptionStatus === 'active'
+    const isActive   = paidPeriodActive(tenant)
     const isTrial    = tenant.subscriptionStatus === 'trialing' && new Date(tenant.trialEndsAt) > new Date()
     if (!isActive && !isTrial) redirect('/pricing')
   }
@@ -39,6 +40,12 @@ export default async function DashboardLayout({ children }: { children: React.Re
     : null
   const showTrialBanner = user.role === 'owner' && tenant?.subscriptionStatus === 'trialing' && daysLeft !== null
 
+  // Renewal banner: the paid month ends soon or is in its grace days
+  const renewDays = tenant?.subscriptionStatus === 'active' && tenant.currentPeriodEnd
+    ? Math.ceil((new Date(tenant.currentPeriodEnd).getTime() - Date.now()) / 86400000)
+    : null
+  const showRenewBanner = user.role === 'owner' && renewDays !== null && renewDays <= 5
+
   return (
     <ToastProvider>
       <LocationProvider
@@ -49,6 +56,18 @@ export default async function DashboardLayout({ children }: { children: React.Re
         <div className="flex h-screen bg-gray-50 dark:bg-gray-950 overflow-hidden">
           <Sidebar user={user} />
           <div className="flex-1 flex flex-col min-w-0 lg:ml-[220px]">
+            {showRenewBanner && !showTrialBanner && (
+              <div className={`flex items-center justify-between px-4 py-2 text-xs font-medium ${renewDays! <= 0 ? 'bg-red-600' : 'bg-amber-500'} text-white`}>
+                <span>
+                  {renewDays! <= 0
+                    ? 'Your GlowDesk plan has ended. Renew now to keep your salon running.'
+                    : `Your GlowDesk plan renews in ${renewDays} day${renewDays !== 1 ? 's' : ''}.`}
+                </span>
+                <Link href="/pricing" className="ml-4 px-3 py-1 bg-white text-gray-900 rounded-md font-semibold hover:bg-gray-100 transition-colors shrink-0">
+                  Renew
+                </Link>
+              </div>
+            )}
             {showTrialBanner && (
               <div className={`flex items-center justify-between px-4 py-2 text-xs font-medium ${daysLeft <= 3 ? 'bg-red-600' : 'bg-amber-500'} text-white`}>
                 <span>

@@ -1,41 +1,49 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createHmac } from 'crypto'
+import { createHmac, timingSafeEqual } from 'crypto'
 import { adminDb } from '@/lib/firebase-admin'
+import { applyPlanPayment } from '@/lib/billing'
+
+function signatureMatches(body: string, signature: string, secret: string) {
+  const expected = createHmac('sha512', secret).update(body).digest('hex')
+  const a = Buffer.from(expected)
+  const b = Buffer.from(signature)
+  return a.length === b.length && timingSafeEqual(a, b)
+}
 
 export async function POST(req: NextRequest) {
-  const secret = process.env.PAYSTACK_SECRET_KEY ?? process.env.PAYSTACK_PLATFORM_SECRET_KEY
-  if (!secret) return NextResponse.json({ ok: true }) // dev mode
+  // The platform account and the deposits account may be the same or different Paystack accounts
+  const secrets = [process.env.PAYSTACK_PLATFORM_SECRET_KEY, process.env.PAYSTACK_SECRET_KEY]
+    .filter((s): s is string => !!s)
+  if (!secrets.length) {
+    console.error('[billing/webhook] no Paystack secret configured')
+    // 500 makes Paystack retry later instead of silently dropping the event
+    return NextResponse.json({ error: 'Not configured' }, { status: 500 })
+  }
 
   const body      = await req.text()
   const signature = req.headers.get('x-paystack-signature') ?? ''
-  const expected  = createHmac('sha512', secret).update(body).digest('hex')
-
-  if (signature !== expected) {
+  if (!secrets.some(s => signatureMatches(body, signature, s))) {
     return NextResponse.json({ error: 'Invalid signature' }, { status: 401 })
   }
 
   const event = JSON.parse(body)
   const { event: type, data } = event
-
   const customerCode: string | undefined = data?.customer?.customer_code
-  const subscriptionCode: string | undefined = data?.subscription_code ?? data?.code
 
-  // Find tenant by Paystack customer code
   async function findTenantByCustomer(code: string) {
     const snap = await adminDb.collection('tenants')
       .where('paystackCustomerCode', '==', code).limit(1).get()
     return snap.empty ? null : snap.docs[0]
   }
 
-  if (type === 'subscription.create' || type === 'charge.success') {
-    if (!customerCode) return NextResponse.json({ ok: true })
-    const doc = await findTenantByCustomer(customerCode)
-    if (doc) {
-      await doc.ref.update({
-        subscriptionStatus:       'active',
-        paystackSubscriptionCode: subscriptionCode ?? doc.data().paystackSubscriptionCode,
-        updatedAt:                new Date().toISOString(),
-      })
+  // A plan payment: extend the salon's month even if the owner closed the browser before it finished.
+  // Booking deposits also arrive here; they carry no plan, so they are ignored.
+  if (type === 'charge.success') {
+    let meta = data?.metadata
+    if (typeof meta === 'string') { try { meta = JSON.parse(meta) } catch { meta = {} } }
+    if (meta?.plan && meta?.tenantId && data?.reference) {
+      const result = await applyPlanPayment({ reference: String(data.reference) })
+      if (!result.ok) console.error('[billing/webhook] plan payment not applied', data.reference, result.error)
     }
   }
 
@@ -43,10 +51,7 @@ export async function POST(req: NextRequest) {
     if (!customerCode) return NextResponse.json({ ok: true })
     const doc = await findTenantByCustomer(customerCode)
     if (doc) {
-      await doc.ref.update({
-        subscriptionStatus: 'cancelled',
-        updatedAt:          new Date().toISOString(),
-      })
+      await doc.ref.update({ subscriptionStatus: 'cancelled', updatedAt: new Date().toISOString() })
     }
   }
 
@@ -54,10 +59,7 @@ export async function POST(req: NextRequest) {
     if (!customerCode) return NextResponse.json({ ok: true })
     const doc = await findTenantByCustomer(customerCode)
     if (doc) {
-      await doc.ref.update({
-        subscriptionStatus: 'past_due',
-        updatedAt:          new Date().toISOString(),
-      })
+      await doc.ref.update({ subscriptionStatus: 'past_due', updatedAt: new Date().toISOString() })
     }
   }
 

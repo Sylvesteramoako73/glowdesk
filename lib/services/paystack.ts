@@ -63,16 +63,32 @@ export async function initializePayment(data: {
   }
 }
 
-export async function verifyPayment(reference: string): Promise<{
-  success: boolean; paid: boolean; amount: number; error?: string
-}> {
-  const secretKey = process.env.PAYSTACK_SECRET_KEY
+export type VerifiedPayment = {
+  success: boolean
+  paid: boolean
+  amount: number             // GHS
+  currency?: string
+  reference?: string
+  metadata?: Record<string, unknown>
+  customerCode?: string
+  error?: string
+}
+
+export function isMockAllowed() {
+  return process.env.NODE_ENV !== 'production'
+}
+
+export async function verifyPayment(reference: string, secretKeyOverride?: string): Promise<VerifiedPayment> {
+  const secretKey = secretKeyOverride ?? process.env.PAYSTACK_SECRET_KEY
   if (!secretKey) {
+    // Never pretend a payment succeeded on the live site
+    if (!isMockAllowed()) return { success: false, paid: false, amount: 0, error: 'Payments are not configured' }
     return { success: true, paid: true, amount: 0, error: 'Mock mode' }
   }
 
-  const res  = await fetch(`https://api.paystack.co/transaction/verify/${reference}`, {
+  const res  = await fetch(`https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`, {
     headers: { Authorization: `Bearer ${secretKey}` },
+    cache: 'no-store',
   })
   const json = await res.json()
 
@@ -80,10 +96,17 @@ export async function verifyPayment(reference: string): Promise<{
     return { success: false, paid: false, amount: 0, error: json.message }
   }
 
+  let metadata = json.data.metadata
+  if (typeof metadata === 'string') { try { metadata = JSON.parse(metadata) } catch { metadata = {} } }
+
   return {
-    success: true,
-    paid:    json.data.status === 'success',
-    amount:  json.data.amount / 100,
+    success:      true,
+    paid:         json.data.status === 'success',
+    amount:       json.data.amount / 100,
+    currency:     json.data.currency,
+    reference:    json.data.reference,
+    metadata:     (metadata && typeof metadata === 'object') ? metadata : {},
+    customerCode: json.data.customer?.customer_code,
   }
 }
 

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { adminAuth, adminDb } from '@/lib/firebase-admin'
 import { cookies } from 'next/headers'
-import { createUserDoc } from '@/lib/actions/users'
+import { createUserDoc } from '@/lib/user-docs'
 import { rateLimit } from '@/lib/rate-limit'
 
 const SESSION_DURATION = 60 * 60 * 24 * 5 * 1000 // 5 days

@@ -1,4 +1,5 @@
 'use server'
+import { assertOwned, requireTenantUser } from '@/lib/tenant-guard'
 import { revalidatePath } from 'next/cache'
 import { adminDb, docData } from '@/lib/firebase-admin'
 import { ExpenseSchema } from '@/lib/validation'
@@ -32,6 +33,7 @@ export async function getExpenses(filters?: { month?: string; locationId?: strin
 export async function createExpense(data: {
   category: ExpenseCategory; description: string; amount: number; date: string; locationId?: string | null
 }): Promise<Expense> {
+  await requireTenantUser()
   const tenantId = await getTenantId()
   const parsed = ExpenseSchema.parse(data)
   let locationName: string | null = null
@@ -49,6 +51,7 @@ export async function createExpense(data: {
 }
 
 export async function deleteExpense(id: string) {
+  await assertOwned('expenses', id)
   await adminDb.collection('expenses').doc(id).delete()
   revalidatePath('/expenses')
 }
