@@ -28,10 +28,24 @@ async function sendSMSViaMnotify(to: string, body: string): Promise<SendResult &
       signal:  AbortSignal.timeout(10000),
     })
     const data = await res.json().catch(() => null) as any
+    if (res.status === 401 || res.status === 403) return sendSMSViaMnotifyV1(key, sender, to, body)
     if (!res.ok || data?.status !== 'success') {
       return { success: false, error: data?.message ?? `mNotify error ${res.status}` }
     }
     return { success: true, messageId: data?.summary?._id, credits: Number(data?.summary?.credit_used ?? 0) || undefined }
+  } catch (err: any) {
+    return { success: false, error: err.name === 'TimeoutError' ? 'mNotify timed out' : err.message }
+  }
+}
+
+/** mNotify's older API, for keys made before their v2 API. */
+async function sendSMSViaMnotifyV1(key: string, sender: string, to: string, body: string): Promise<SendResult & { credits?: number }> {
+  try {
+    const q = new URLSearchParams({ key, to: normalizeLocalPhone(to), msg: body, sender_id: sender })
+    const res  = await fetch(`https://apps.mnotify.net/smsapi?${q}`, { signal: AbortSignal.timeout(10000) })
+    const data = await res.json().catch(() => null) as any
+    if (String(data?.code) === '1000') return { success: true }
+    return { success: false, error: `mNotify: ${data?.message ?? `error ${res.status}`} (check the API key)` }
   } catch (err: any) {
     return { success: false, error: err.name === 'TimeoutError' ? 'mNotify timed out' : err.message }
   }

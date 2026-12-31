@@ -42,7 +42,8 @@ export default function LoginPage() {
         body: JSON.stringify({ idToken: freshToken }),
       })
       if (!res.ok) throw new Error('Session creation failed')
-      window.location.href = '/'
+      const next = new URLSearchParams(window.location.search).get('next') ?? ''
+      window.location.href = next.startsWith('/') && !next.startsWith('//') && !next.startsWith('/\\') ? next : '/'
     } catch (err: any) {
       const code = err?.code ?? ''
       if (code === 'auth/user-not-found' || code === 'auth/wrong-password' || code === 'auth/invalid-credential')

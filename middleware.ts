@@ -92,9 +92,11 @@ function route(req: NextRequest) {
   // Public routes
   if (isPublic(pathname)) return NextResponse.next()
 
-  // Protected: require session cookie
+  // Protected: require session cookie. Come back to the same page after signing in.
   if (!session) {
-    return NextResponse.redirect(new URL('/login', req.url))
+    const login = new URL('/login', req.url)
+    if (pathname !== '/') login.searchParams.set('next', pathname + req.nextUrl.search)
+    return NextResponse.redirect(login)
   }
 
   return NextResponse.next()

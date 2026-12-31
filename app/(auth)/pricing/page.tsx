@@ -191,7 +191,7 @@ export default function PricingPage() {
                   </div>
                 )}
                 <div className="mb-6">
-                  <p className="text-sm font-medium text-gray-500 mb-1">{plan.name}</p>
+                  <p className="text-sm font-medium text-gray-500 mb-1">{plan.name}{isCurrent && <span className="ml-2 text-xs font-semibold text-green-700">Your plan</span>}</p>
                   <div className="flex items-end gap-1 mb-2">
                     <span className="text-4xl font-bold text-gray-900">GHS {plan.priceGHS}</span>
                     <span className="text-gray-500 mb-1">/{plan.period}</span>
@@ -210,10 +210,10 @@ export default function PricingPage() {
 
                 <button
                   onClick={() => handleSubscribe(plan)}
-                  disabled={!!paying || isCurrent || !!success}
+                  disabled={!!paying || !!success}
                   className={`w-full h-11 rounded-lg text-sm font-medium transition-colors flex items-center justify-center gap-2 ${
                     isCurrent
-                      ? 'bg-green-50 text-green-700 border border-green-200 cursor-default'
+                      ? 'bg-green-600 text-white hover:bg-green-700 disabled:opacity-50'
                       : plan.popular
                         ? 'bg-gray-900 text-white hover:bg-gray-800 disabled:opacity-50'
                         : 'border-2 border-gray-200 text-gray-700 hover:border-gray-900 hover:text-gray-900 disabled:opacity-50'
@@ -222,9 +222,9 @@ export default function PricingPage() {
                   {paying === plan.id ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
                   ) : isCurrent ? (
-                    <><Check className="h-4 w-4" /> Current plan</>
+                    `Renew your plan for GHS ${plan.priceGHS}`
                   ) : (
-                    `Subscribe — GHS ${plan.priceGHS}/mo`
+                    `Subscribe for GHS ${plan.priceGHS} a month`
                   )}
                 </button>
               </div>
