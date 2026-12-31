@@ -6,11 +6,9 @@ import { sendSMS, normalizeLocalPhone } from '@/lib/services/messaging'
 import { APP_URL } from '@/lib/marketing/site'
 import { SUPPORT_PHONE } from '@/lib/support'
 
-export type PlatformKind =
-  | 'admin_message' | 'admin_test'
-  | 'renewal_3d' | 'renewal_today' | 'renewal_grace'
-  | 'trial_3d' | 'trial_today'
-  | 'sms_low' | 'sms_out'
+import { NOTICE_DEFS, renderNotice, SAMPLE_VARS, type NoticeKind } from '@/lib/platform-notice-defaults'
+
+export type PlatformKind = 'admin_message' | 'admin_test' | NoticeKind
 
 const PRICING = `${APP_URL.replace(/^https?:\/\//, '')}/pricing`
 
@@ -93,20 +91,50 @@ export async function sendAdminMessage(tenantIds: string[], message: string) {
   return { batchId, ...results }
 }
 
+/** Saved switches and wording for the automatic texts, merged over the defaults. */
+export async function getNoticeConfig() {
+  const saved = (await adminDb.collection('platformConfig').doc('notices').get()).data() ?? {}
+  return NOTICE_DEFS.map(d => {
+    const v = (saved as any)[d.kind] ?? {}
+    return { ...d, enabled: v.enabled !== false, text: typeof v.text === 'string' && v.text.trim() ? v.text : d.text, defaultText: d.text, edited: typeof v.text === 'string' && v.text.trim() !== '' && v.text !== d.text }
+  })
+}
+
+export async function saveNoticeConfig(kind: NoticeKind, patch: { enabled?: boolean; text?: string | null }) {
+  if (!NOTICE_DEFS.some(d => d.kind === kind)) throw new Error('Unknown text')
+  const val: Record<string, unknown> = {}
+  if (typeof patch.enabled === 'boolean') val.enabled = patch.enabled
+  if (patch.text !== undefined) val.text = patch.text ? String(patch.text).slice(0, 480) : ''
+  await adminDb.collection('platformConfig').doc('notices').set({ [kind]: val, updatedAt: new Date().toISOString() }, { merge: true })
+}
+
+/** Sends an automatic text's current wording, with sample details, to GlowDesk's own number only. */
+export async function sendNoticeTest(kind: NoticeKind) {
+  const def = (await getNoticeConfig()).find(d => d.kind === kind)
+  if (!def) return { success: false, error: 'Unknown text' }
+  return sendOne(SUPPORT_PHONE, renderNotice(def.text, SAMPLE_VARS), { tenantId: null, kind: 'admin_test' })
+}
+
 /**
- * An automatic account notice. Each notice goes once (kind + key), respects the owner's opt out,
- * and waits out quiet hours (it is tried again on the next run).
+ * An automatic account notice. Each notice goes once (kind + key), only if switched on,
+ * respects the owner's opt out, and waits out quiet hours (it is tried again on the next run).
  */
-export async function sendAccountNotice(tenantId: string, kind: PlatformKind, key: string, build: (c: Awaited<ReturnType<typeof ownerContact>>) => string) {
+export async function sendAccountNotice(tenantId: string, kind: NoticeKind, key: string, vars: Record<string, string> = {}) {
   if (!process.env.MNOTIFY_API_KEY) return { sent: false, reason: 'texting off' }
   if (inQuietHours())               return { sent: false, reason: 'quiet hours' }
+  const def = (await getNoticeConfig()).find(d => d.kind === kind)
+  if (!def?.enabled)                return { sent: false, reason: 'switched off' }
   const ref = adminDb.collection('platformNotices').doc(`${tenantId}_${kind}_${key}`)
   if ((await ref.get()).exists)     return { sent: false, reason: 'already sent' }
   const c = await ownerContact(tenantId)
   if (!c.phone || c.optedOut)       return { sent: false, reason: c.phone ? 'opted out' : 'no phone' }
   try { await ref.create({ tenantId, kind, key, createdAt: new Date().toISOString() }) }
   catch { return { sent: false, reason: 'already sent' } }
-  const r = await sendOne(c.phone, build(c), { tenantId, kind })
+  const text = renderNotice(def.text, {
+    name: firstName(c.ownerName) || 'there', salon: c.salon, link: PRICING,
+    plan: c.plan.replace(/^\w/, m => m.toUpperCase()), ...vars,
+  })
+  const r = await sendOne(c.phone, text, { tenantId, kind })
   if (!r.success) await ref.delete().catch(() => {})
   return { sent: r.success, reason: r.error ?? null }
 }
@@ -117,39 +145,48 @@ const dayDiff = (iso: string) => {
   return Math.round((d.getTime() - today.getTime()) / 86400000)
 }
 const short = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })
+const monthKey = () => new Date().toISOString().slice(0, 7)
 
-/** Daily run: plan renewals and trials that are about to end. */
+/** Daily run: welcome, trials, renewals, deposits not set up, and salons gone quiet. */
 export async function runAccountNotices() {
   const out = { checked: 0, sent: 0 }
-  const snap = await adminDb.collection('tenants').get()
-  for (const doc of snap.docs) {
-    const t = doc.data()
+  const now = Date.now()
+  const [tenants, settings, recentAppts] = await Promise.all([
+    adminDb.collection('tenants').get(),
+    adminDb.collection('settings').get(),
+    adminDb.collection('appointments').where('createdAt', '>=', new Date(now - 14 * 86400000).toISOString()).select('tenantId').get(),
+  ])
+  const settingsById = new Map(settings.docs.map(d => [d.id, d.data()]))
+  const busy = new Set(recentAppts.docs.map(d => String(d.data().tenantId ?? '')))
+  const count = (r: { sent: boolean }) => { if (r.sent) out.sent++ }
+
+  for (const doc of tenants.docs) {
+    const t = doc.data(); const s = settingsById.get(doc.id) ?? {}
     out.checked++
-    const status = String(t.subscriptionStatus ?? '')
+    const status  = String(t.subscriptionStatus ?? '')
+    const ageDays = t.createdAt ? (now - new Date(String(t.createdAt)).getTime()) / 86400000 : 999
+
+    // Welcome: catches salons that joined during quiet hours (sent once)
+    if (ageDays <= 7) count(await sendAccountNotice(doc.id, 'welcome', 'once'))
+
     if (status === 'active' && t.currentPeriodEnd) {
-      const end  = String(t.currentPeriodEnd)
-      const diff = dayDiff(end)
-      const plan = String(t.plan ?? '').replace(/^\w/, (m: string) => m.toUpperCase())
-      const tries: [PlatformKind, string][] = diff === 3 ? [['renewal_3d', end]] : diff === 0 ? [['renewal_today', end]] : diff === -2 ? [['renewal_grace', end]] : []
-      for (const [kind, key] of tries) {
-        const r = await sendAccountNotice(doc.id, kind, key, () =>
-          kind === 'renewal_3d'    ? `GlowDesk: your ${plan} plan is due for renewal on ${short(end)}. Renew at ${PRICING} to keep bookings and reminders running.` :
-          kind === 'renewal_today' ? `GlowDesk: your ${plan} plan ends today. Renew at ${PRICING} to keep your salon running without a break.` :
-                                     `GlowDesk: your plan ended on ${short(end)} and your account pauses tomorrow. Renew now at ${PRICING}.`)
-        if (r.sent) out.sent++
-      }
+      const end = String(t.currentPeriodEnd); const diff = dayDiff(end)
+      const kind: NoticeKind | null = diff === 3 ? 'renewal_3d' : diff === 0 ? 'renewal_today' : diff === -2 ? 'renewal_grace' : null
+      if (kind) count(await sendAccountNotice(doc.id, kind, end, { date: short(end) }))
     }
     if (status === 'trialing' && t.trialEndsAt) {
-      const end  = String(t.trialEndsAt)
-      const diff = dayDiff(end)
-      const kind: PlatformKind | null = diff === 3 ? 'trial_3d' : diff === 0 ? 'trial_today' : null
-      if (kind) {
-        const r = await sendAccountNotice(doc.id, kind, end, () =>
-          kind === 'trial_3d'
-            ? `GlowDesk: your free trial ends on ${short(end)}. Pick a plan at ${PRICING} to keep your bookings and clients.`
-            : `GlowDesk: your free trial ends today. Pick a plan at ${PRICING} so your salon keeps running.`)
-        if (r.sent) out.sent++
-      }
+      const end = String(t.trialEndsAt); const diff = dayDiff(end)
+      const kind: NoticeKind | null = diff === 3 ? 'trial_3d' : diff === 0 ? 'trial_today' : null
+      if (kind) count(await sendAccountNotice(doc.id, kind, end, { date: short(end) }))
+    }
+    // Paying salons with no payout account, from 3 days after joining, once a month
+    if (status === 'active' && ageDays >= 3 && !s.paystackSubaccountCode && !s.paystackRecipientCode) {
+      count(await sendAccountNotice(doc.id, 'payout_nudge', monthKey()))
+    }
+    // No new bookings in 14 days, for salons older than 14 days, once a month
+    if ((status === 'active' || status === 'trialing') && ageDays >= 14 && !busy.has(doc.id)) {
+      const slug = String(t.slug ?? '')
+      count(await sendAccountNotice(doc.id, 'quiet_14d', monthKey(), { bookingLink: slug ? `${APP_URL.replace(/^https?:\/\//, '')}/book/${slug}` : `${APP_URL.replace(/^https?:\/\//, '')}` }))
     }
   }
   return out
@@ -157,8 +194,14 @@ export async function runAccountNotices() {
 
 /** Called when a salon's texts pass 80% or run out. Once a month each. */
 export function noticeSmsLevel(tenantId: string, level: 'low' | 'out', month: string, used?: number, bundle?: number) {
-  return sendAccountNotice(tenantId, level === 'low' ? 'sms_low' : 'sms_out', month, () =>
-    level === 'low'
-      ? `GlowDesk: you have used ${used} of your ${bundle} texts this month. Top up from your dashboard so reminders keep going.`
-      : `GlowDesk: your texts for this month are used up. Confirmations still go out. Top up from your dashboard to restart birthday and offer texts.`)
+  return sendAccountNotice(tenantId, level === 'low' ? 'sms_low' : 'sms_out', month, { used: String(used ?? ''), bundle: String(bundle ?? '') })
+}
+
+/** Called right after a plan payment or a text top up is applied. */
+export function noticePayment(tenantId: string, reference: string, vars: { amount?: number; plan?: string; periodEnd?: string; credits?: number }) {
+  if (vars.credits) return sendAccountNotice(tenantId, 'topup_thanks', reference, { credits: String(vars.credits) })
+  return sendAccountNotice(tenantId, 'payment_thanks', reference, {
+    amount: String(vars.amount ?? ''), date: vars.periodEnd ? short(vars.periodEnd) : '',
+    ...(vars.plan ? { plan: vars.plan.replace(/^\w/, m => m.toUpperCase()) } : {}),
+  })
 }

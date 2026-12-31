@@ -1,15 +1,15 @@
 'use client'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Loader2, Send, FlaskConical, RefreshCw } from 'lucide-react'
+import { AutomaticTexts } from '@/components/admin/automatic-texts'
 
 type Salon = { id: string; salon: string; plan: string; status: string; phone: string | null; optedOut: boolean }
 type Log   = { id: string; to: string; message: string; status: string; kind: string; createdAt: string; error?: string | null }
 
+import { NOTICE_DEFS } from '@/lib/platform-notice-defaults'
 const KIND_LABEL: Record<string, string> = {
   admin_message: 'Your message', admin_test: 'Test',
-  renewal_3d: 'Renewal in 3 days', renewal_today: 'Renewal today', renewal_grace: 'Account pausing',
-  trial_3d: 'Trial ends in 3 days', trial_today: 'Trial ends today',
-  sms_low: 'Texts at 80%', sms_out: 'Texts used up',
+  ...Object.fromEntries(NOTICE_DEFS.map(d => [d.kind, d.label])),
 }
 
 const TEMPLATES = [
@@ -123,9 +123,10 @@ export default function AdminMessagesPage() {
         </div>
       </div>
 
+      <AutomaticTexts testNumber={meta.testNumber || 'my number'} />
+
       <div className="rounded-xl bg-gray-900 border border-gray-800 p-5">
-        <p className="text-sm font-semibold text-white mb-1">Sent from GlowDesk</p>
-        <p className="text-xs text-gray-500 mb-3">Includes automatic texts: renewals 3 days before, on the day and 2 days after; trials 3 days before and on the day; and texts at 80% or used up.</p>
+        <p className="text-sm font-semibold text-white mb-3">Sent from GlowDesk</p>
         {logs.length === 0 ? <p className="text-sm text-gray-500">Nothing sent yet.</p> : (
           <div className="divide-y divide-gray-800">
             {logs.map(l => (

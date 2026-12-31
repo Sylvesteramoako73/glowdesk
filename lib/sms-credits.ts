@@ -146,5 +146,12 @@ export async function applySmsTopup(opts: { reference: string; expectedTenantId?
     tx.set(payRef, { tenantId, type: 'sms_topup', pack: pack.id, credits: pack.credits, amountGHS: v.amount, createdAt: new Date().toISOString() })
     tx.update(tenantRef, { smsTopupBalance: FieldValue.increment(pack.credits), updatedAt: new Date().toISOString() })
     return { ok: true as const, credits: pack.credits }
+  }).then(async r => {
+    if (r.ok && !(r as any).alreadyApplied) {
+      await import('@/lib/services/platform-messages')
+        .then(m => m.noticePayment(tenantId, opts.reference, { credits: pack.credits }))
+        .catch(() => {})
+    }
+    return r
   })
 }

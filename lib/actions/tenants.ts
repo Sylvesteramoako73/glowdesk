@@ -114,5 +114,10 @@ export async function signUpNewTenant(data: {
     depositPct:     30,
   })
 
+  // Welcome text from GlowDesk (waits for the morning run if they join during quiet hours)
+  await import('@/lib/services/platform-messages')
+    .then(m => m.sendAccountNotice(tenant.id, 'welcome', 'once'))
+    .catch(() => {})
+
   return { tenantId: tenant.id, uid: userRecord.uid }
 }

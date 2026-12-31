@@ -62,7 +62,7 @@ export async function applyPlanPayment(opts: {
   const tenantRef  = adminDb.collection('tenants').doc(tenantId)
   const paymentRef = adminDb.collection('billingPayments').doc(opts.reference)
 
-  return adminDb.runTransaction(async tx => {
+  const result = await adminDb.runTransaction(async tx => {
     const [tenantSnap, paySnap] = await Promise.all([tx.get(tenantRef), tx.get(paymentRef)])
     if (!tenantSnap.exists) return { ok: false as const, error: 'Salon not found', status: 404 }
 
@@ -93,4 +93,11 @@ export async function applyPlanPayment(opts: {
     })
     return { ok: true as const, plan, periodEnd: end }
   })
+
+  if (result.ok && !(result as any).alreadyApplied) {
+    await import('@/lib/services/platform-messages')
+      .then(m => m.noticePayment(tenantId, opts.reference, { amount: v.amount, plan, periodEnd: (result as any).periodEnd }))
+      .catch(() => {})
+  }
+  return result
 }
