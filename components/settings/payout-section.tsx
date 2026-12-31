@@ -2,7 +2,7 @@
 import { useState, useEffect, useMemo } from 'react'
 import { Smartphone, Landmark, CheckCircle, AlertCircle, Loader2, ShieldCheck } from 'lucide-react'
 import {
-  getSalonSettings, getSettlementBanks, checkSettlementAccount, saveSettlementAccount,
+  getSalonSettings, getSettlementBanks, checkSettlementAccount, saveSettlementAccount, getDepositSplit,
 } from '@/lib/actions/settings'
 
 type Bank = { code: string; name: string; type: 'mobile_money' | 'bank' }
@@ -35,8 +35,10 @@ export function PayoutSection() {
   const [confirmed, setConfirmed] = useState(false)
   const [saving, setSaving]       = useState(false)
   const [result, setResult]       = useState<{ ok: boolean; msg: string } | null>(null)
+  const [platformPct, setPct]     = useState<number | null>(null)
 
   useEffect(() => {
+    getDepositSplit().then(r => setPct(r.platformPercent)).catch(() => {})
     Promise.all([
       getSalonSettings(),
       getSettlementBanks().catch(() => { setBanksErr('Could not load banks right now. Please try again shortly.'); return [] as Bank[] }),
@@ -182,7 +184,10 @@ export function PayoutSection() {
             </div>
           )}
 
-          <p className="text-xs text-gray-500">Paystack checks these details. Each deposit is paid to this account, and Paystack&apos;s processing fee comes out of the deposit.</p>
+          <p className="text-xs text-gray-500">
+            Paystack checks these details. Each deposit is paid to this account
+            {platformPct ? `, less GlowDesk's ${platformPct}% service fee` : ''}, and Paystack&apos;s processing fee comes out of your share.
+          </p>
 
           <div className="flex gap-2">
             <button type="submit" disabled={saving || !confirmed} className="btn-primary disabled:opacity-50">

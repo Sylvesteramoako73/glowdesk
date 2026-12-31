@@ -36,6 +36,19 @@ export async function updateSalonSettings(data: Partial<SalonSettings>): Promise
   revalidatePath('/settings')
 }
 
+// GlowDesk's share of each online booking deposit (the salon gets the rest). Default 3%,
+// override with DEPOSIT_PLATFORM_FEE_PCT in Vercel.
+function depositPlatformPercent() {
+  const raw = process.env.DEPOSIT_PLATFORM_FEE_PCT
+  const n   = raw === undefined || raw === '' ? 3 : Number(raw)
+  return Number.isFinite(n) ? Math.max(0, Math.min(50, n)) : 3
+}
+
+/** Shown to the owner next to the deposit settings. */
+export async function getDepositSplit(): Promise<{ platformPercent: number }> {
+  return { platformPercent: depositPlatformPercent() }
+}
+
 async function requireOwnerTenant() {
   const user = await getSessionUser()
   if (!user?.tenantId || user.role !== 'owner') throw new Error('Only the salon owner can change where deposits are paid')
@@ -77,7 +90,7 @@ export async function saveSettlementAccount(data: {
   const ref      = adminDb.collection('settings').doc(tenantId)
   const current  = (await ref.get()).data() ?? {}
   const tenant   = (await adminDb.collection('tenants').doc(tenantId).get()).data() ?? {}
-  const platformPercent = Math.max(0, Math.min(50, Number(process.env.DEPOSIT_PLATFORM_FEE_PCT ?? 0) || 0))
+  const platformPercent = depositPlatformPercent()
 
   const result = await upsertSubaccount({
     existingCode:    current.paystackSubaccountCode ?? null,
