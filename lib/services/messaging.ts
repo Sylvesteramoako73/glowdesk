@@ -45,7 +45,7 @@ export async function checkMnotifyKey() {
 
 async function sendSMSViaMnotify(to: string, body: string): Promise<SendResult & { credits?: number }> {
   const key    = mnotifyKey()
-  const sender = (process.env.MNOTIFY_SENDER_ID || 'GlowDesk').slice(0, 11)
+  const sender = (process.env.MNOTIFY_SENDER_ID || 'Glow Desk').slice(0, 11)
   try {
     const res = await fetch(`https://api.mnotify.com/api/sms/quick?key=${encodeURIComponent(key)}`, {
       method:  'POST',
