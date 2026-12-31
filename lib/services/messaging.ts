@@ -40,7 +40,12 @@ async function sendSMSViaMnotify(to: string, body: string): Promise<SendResult &
       signal:  AbortSignal.timeout(10000),
     })
     const data = await res.json().catch(() => null) as any
-    if (res.status === 401 || res.status === 403) return sendSMSViaMnotifyV1(key, sender, to, body)
+    if (res.status === 401 || res.status === 403) {
+      // Keep mNotify's own reason from the newer system, so the log says exactly why it refused.
+      const v2 = `${data?.message ?? 'refused'}${data?.code ? ` (code ${data.code})` : ''} [HTTP ${res.status}]`
+      const v1 = await sendSMSViaMnotifyV1(key, sender, to, body)
+      return v1.success ? v1 : { success: false, error: `mNotify said: ${v2}. Older system: ${v1.error}` }
+    }
     if (!res.ok || data?.status !== 'success') {
       return { success: false, error: data?.message ?? `mNotify error ${res.status}` }
     }
