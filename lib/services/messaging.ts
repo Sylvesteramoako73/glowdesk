@@ -17,8 +17,20 @@ export function renderTemplate(template: string, vars: Record<string, string>): 
 // GlowDesk sends every salon's texts from its own mNotify account under one sender name
 // (MNOTIFY_SENDER_ID, default "GlowDesk"); each text starts with the salon's name.
 
+/** The mNotify key with any spaces, line breaks or quote marks from pasting taken off. */
+export function mnotifyKey() {
+  return (process.env.MNOTIFY_API_KEY ?? '').trim().replace(/^['"]+|['"]+$/g, '').trim()
+}
+
+/** Safe facts about the saved key for the admin page: never the key itself. */
+export function mnotifyKeyInfo() {
+  const raw = process.env.MNOTIFY_API_KEY ?? ''
+  const k = mnotifyKey()
+  return { set: !!raw, length: k.length, hadExtraCharacters: raw.length !== k.length }
+}
+
 async function sendSMSViaMnotify(to: string, body: string): Promise<SendResult & { credits?: number }> {
-  const key    = process.env.MNOTIFY_API_KEY!
+  const key    = mnotifyKey()
   const sender = (process.env.MNOTIFY_SENDER_ID || 'GlowDesk').slice(0, 11)
   try {
     const res = await fetch(`https://api.mnotify.com/api/sms/quick?key=${encodeURIComponent(key)}`, {

@@ -21,7 +21,7 @@ const TEMPLATES = [
 export default function AdminMessagesPage() {
   const [salons, setSalons]   = useState<Salon[]>([])
   const [logs, setLogs]       = useState<Log[]>([])
-  const [meta, setMeta]       = useState({ texting: false, quietHours: false, testNumber: '' })
+  const [meta, setMeta]       = useState({ texting: false, quietHours: false, testNumber: '', keyInfo: null as null | { set: boolean; length: number; hadExtraCharacters: boolean } })
   const [picked, setPicked]   = useState<Set<string>>(new Set())
   const [filter, setFilter]   = useState<'all' | 'active' | 'trialing'>('all')
   const [message, setMessage] = useState('')
@@ -32,7 +32,7 @@ export default function AdminMessagesPage() {
     const r = await fetch('/api/admin/messages'); if (!r.ok) return
     const j = await r.json()
     setSalons(j.salons ?? []); setLogs(j.logs ?? [])
-    setMeta({ texting: j.texting, quietHours: j.quietHours, testNumber: j.testNumber })
+    setMeta({ texting: j.texting, quietHours: j.quietHours, testNumber: j.testNumber, keyInfo: j.keyInfo ?? null })
   }, [])
   useEffect(() => { load() }, [load])
 
@@ -69,6 +69,9 @@ export default function AdminMessagesPage() {
       </div>
 
       {!meta.texting && <p className="rounded-lg bg-amber-500/10 border border-amber-500/30 px-4 py-3 text-sm text-amber-300">Texting is not switched on. Add MNOTIFY_API_KEY in Vercel.</p>}
+      {meta.keyInfo?.set && (
+        <p className="text-xs text-gray-500">mNotify key in Vercel: {meta.keyInfo.length} characters{meta.keyInfo.hadExtraCharacters ? ', extra spaces removed' : ''}. Check it matches the length of the key in mNotify.</p>
+      )}
       {meta.quietHours && <p className="rounded-lg bg-gray-800 px-4 py-3 text-sm text-gray-300">It is quiet hours in Ghana (9 PM to 8 AM). Messages to salons wait until 8 AM, but you can still send a test to {meta.testNumber}.</p>}
 
       <div className="grid lg:grid-cols-5 gap-6">

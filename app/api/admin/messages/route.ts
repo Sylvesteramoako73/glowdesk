@@ -3,6 +3,7 @@ import { verifyAdminSession } from '@/lib/admin-auth'
 import { adminDb } from '@/lib/firebase-admin'
 import { sendAdminMessage, sendAdminTest, inQuietHours } from '@/lib/services/platform-messages'
 import { SUPPORT_PHONE_LABEL } from '@/lib/support'
+import { mnotifyKeyInfo } from '@/lib/services/messaging'
 
 export const dynamic = 'force-dynamic'
 
@@ -34,6 +35,7 @@ export async function GET() {
     texting: !!process.env.MNOTIFY_API_KEY,
     quietHours: inQuietHours(),
     testNumber: SUPPORT_PHONE_LABEL,
+    keyInfo: mnotifyKeyInfo(),
   })
 }
 
