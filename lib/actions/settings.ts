@@ -138,3 +138,17 @@ export async function savePayoutSettings(data: {
   revalidatePath('/settings')
   return { success: true }
 }
+
+/** Whether the owner gets account texts from GlowDesk (renewals, trial ending, texts running low, news). */
+export async function getGlowDeskTexts(): Promise<{ on: boolean }> {
+  const user = await getSessionUser()
+  if (!user?.tenantId || user.role !== 'owner') return { on: true }
+  const t = (await adminDb.collection('tenants').doc(user.tenantId).get()).data() ?? {}
+  return { on: t.platformTextsOptOut !== true }
+}
+
+export async function setGlowDeskTexts(on: boolean): Promise<void> {
+  const user = await getSessionUser()
+  if (!user?.tenantId || user.role !== 'owner') throw new Error('Only the salon owner can change this')
+  await adminDb.collection('tenants').doc(user.tenantId).update({ platformTextsOptOut: !on, updatedAt: new Date().toISOString() })
+}

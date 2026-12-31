@@ -37,7 +37,7 @@ async function sendSMSViaMnotify(to: string, body: string): Promise<SendResult &
   }
 }
 
-async function sendSMS(to: string, body: string): Promise<SendResult & { credits?: number }> {
+export async function sendSMS(to: string, body: string): Promise<SendResult & { credits?: number }> {
   if (process.env.MNOTIFY_API_KEY) return sendSMSViaMnotify(to, body)
 
   const sid   = process.env.TWILIO_ACCOUNT_SID
@@ -60,7 +60,7 @@ async function sendSMS(to: string, body: string): Promise<SendResult & { credits
 }
 
 /** 024xxxxxxx stays local for mNotify; +233 / 233 numbers become 0xxxxxxxxx. */
-function normalizeLocalPhone(phone: string): string {
+export function normalizeLocalPhone(phone: string): string {
   const d = phone.replace(/\D/g, '')
   if (d.startsWith('233') && d.length === 12) return '0' + d.slice(3)
   return d

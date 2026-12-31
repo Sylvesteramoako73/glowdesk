@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { processAllAutomations } from '@/lib/services/automation-engine'
+import { runAccountNotices } from '@/lib/services/platform-messages'
 
 // Called by an external cron service (e.g. Vercel Cron, EasyCron) every 15 min.
 // Protect with a secret header:  Authorization: Bearer <CRON_SECRET>
@@ -18,6 +19,7 @@ export async function GET(request: Request) {
 
   const start   = Date.now()
   const results = await processAllAutomations()
+  const notices = await runAccountNotices().catch(err => ({ error: String(err?.message ?? err) }))
   const elapsed = Date.now() - start
 
   const summary = {
@@ -25,6 +27,7 @@ export async function GET(request: Request) {
     sent:    results.reduce((s, r) => s + r.sent, 0),
     skipped: results.reduce((s, r) => s + r.skipped, 0),
     failed:  results.reduce((s, r) => s + r.failed, 0),
+    accountNotices: notices,
     elapsedMs: elapsed,
     results,
   }

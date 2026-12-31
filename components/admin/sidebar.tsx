@@ -1,11 +1,12 @@
 'use client'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { LayoutDashboard, Users, LogOut, ExternalLink } from 'lucide-react'
+import { LayoutDashboard, Users, LogOut, ExternalLink, MessageSquare } from 'lucide-react'
 
 const NAV = [
   { href: '/admin',         label: 'Overview',  icon: LayoutDashboard },
   { href: '/admin/tenants', label: 'Tenants',   icon: Users           },
+  { href: '/admin/messages', label: 'Messages', icon: MessageSquare   },
 ]
 
 export function AdminSidebar() {

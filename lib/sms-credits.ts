@@ -76,6 +76,12 @@ export async function reserveCredits(tenantId: string, kind: string | undefined,
     return { ok: true as const, source, month, warn, bundle, after }
   })
 
+  // Let the owner know by text too, from GlowDesk's own credit (once a month each).
+  const notify = (level: 'low' | 'out', used?: number, bundle?: number) =>
+    import('@/lib/services/platform-messages').then(m => m.noticeSmsLevel(tenantId, level, month, used, bundle)).catch(() => {})
+  if (result.ok && (result as any).warn) await notify('low', (result as any).after, (result as any).bundle)
+  if (!result.ok || result.source === 'overage') await notify('out')
+
   if (result.ok && (result as any).warn) {
     await adminDb.collection('notifications').add({
       tenantId, type: 'payment', read: false, createdAt: new Date().toISOString(), link: '/',

@@ -5,6 +5,7 @@ import { useState, useEffect } from 'react'
 import { Check, Loader2, Eye, EyeOff, Shield, Crown, User, MessageSquare, CheckCircle, XCircle, CalendarDays, Link2, Unlink, Smartphone, Wifi, WifiOff } from 'lucide-react'
 import { GallerySection } from '@/components/settings/gallery-section'
 import { PayoutSection } from '@/components/settings/payout-section'
+import { getGlowDeskTexts, setGlowDeskTexts } from '@/lib/actions/settings'
 import {
   updateProfile, updatePassword,
   EmailAuthProvider, reauthenticateWithCredential,
@@ -265,6 +266,23 @@ function WhatsAppSection() {
         Connect WhatsApp
       </button>
     </div>
+  )
+}
+
+function GlowDeskTextsToggle() {
+  const [on, setOn]     = useState<boolean | null>(null)
+  const [saving, setSv] = useState(false)
+  useEffect(() => { getGlowDeskTexts().then(r => setOn(r.on)).catch(() => setOn(true)) }, [])
+  if (on === null) return null
+  async function change(v: boolean) { setSv(true); setOn(v); await setGlowDeskTexts(v).catch(() => setOn(!v)); setSv(false) }
+  return (
+    <label className="flex items-start gap-3 text-sm cursor-pointer">
+      <input type="checkbox" className="mt-1" checked={on} disabled={saving} onChange={e => change(e.target.checked)} />
+      <span>
+        <span className="block font-medium text-gray-900 dark:text-gray-100">Text me about my GlowDesk account</span>
+        <span className="block text-xs text-gray-500">Plan renewal reminders, trial ending, texts running low, and news from GlowDesk, sent to the salon phone in Business Details.</span>
+      </span>
+    </label>
   )
 }
 
@@ -633,6 +651,12 @@ export default function SettingsPage() {
         {myRole === 'owner' && (
           <Section title="Business Details" description="Salon name, tagline, and contact info used on receipts, certificates, and documents.">
             <BusinessSection />
+          </Section>
+        )}
+
+        {myRole === 'owner' && (
+          <Section title="Texts from GlowDesk" description="Messages from the GlowDesk team to you, not to your clients.">
+            <GlowDeskTextsToggle />
           </Section>
         )}
 
