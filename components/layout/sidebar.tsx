@@ -6,7 +6,7 @@ import { useState } from 'react'
 import {
   LayoutDashboard, Calendar, Users, Scissors, UserCheck,
   CreditCard, BarChart2, Zap, Settings, Menu, X, LogOut,
-  FileText, DollarSign, Receipt, MapPin, Sun, Moon, Gift, Package, GraduationCap, Megaphone
+  FileText, DollarSign, Receipt, MapPin, Sun, Moon, Gift, Package, GraduationCap, Megaphone, LifeBuoy
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useTheme } from '@/components/theme-provider'
@@ -150,6 +150,17 @@ export function Sidebar({ user }: SidebarProps) {
 
       {/* User footer */}
       <div className="border-t border-white/5 p-3">
+        <Link
+          href="/support"
+          onClick={() => setOpen(false)}
+          className={cn(
+            'flex items-center gap-2.5 px-2 py-2 mb-1 rounded-lg text-[13px] transition-colors',
+            pathname === '/support' ? 'bg-white/10 text-white' : 'text-gray-400 hover:text-gray-200 hover:bg-white/5'
+          )}
+        >
+          <LifeBuoy className="h-4 w-4" />
+          Contact support
+        </Link>
         <div className="flex items-center gap-2.5 px-2 py-2 rounded-lg">
           <div className="h-8 w-8 rounded-full bg-gradient-to-br from-teal-400 to-teal-600 text-white text-xs font-bold flex items-center justify-center shrink-0 shadow-md shadow-teal-900/40">
             {user ? getInitials(user.name) : '…'}

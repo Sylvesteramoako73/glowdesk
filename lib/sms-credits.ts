@@ -15,7 +15,7 @@ export function bundleForPlan(plan: string) {
 
 /** What GlowDesk pays mNotify per text, and the markup on top up packs. */
 export function smsCostGHS()     { const n = Number(process.env.MNOTIFY_COST_PER_SMS_GHS ?? 0.031); return n > 0 ? n : 0.031 }
-export function topupMarkupPct() { const n = Number(process.env.SMS_TOPUP_MARKUP_PCT ?? 50);        return n >= 0 ? n : 50 }
+export function topupMarkupPct() { const n = Number(process.env.SMS_TOPUP_MARKUP_PCT ?? 80);        return n >= 0 ? n : 80 }
 
 export const TOPUP_PACK_SIZES = [200, 500, 1000]
 

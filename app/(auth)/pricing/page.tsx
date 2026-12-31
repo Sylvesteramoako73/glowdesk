@@ -2,6 +2,7 @@
 import { useState, useEffect } from 'react'
 import { Check, Loader2, Scissors, ArrowLeft } from 'lucide-react'
 import Link from 'next/link'
+import { supportCallHref, supportWhatsAppHref } from '@/lib/support'
 
 const PLANS = [
   {
@@ -233,7 +234,8 @@ export default function PricingPage() {
 
         <p className="text-center text-sm text-gray-400 mt-10">
           All prices in Ghanaian Cedis (GHS). Cancel anytime. Questions?{' '}
-          <a href="mailto:hello@glowdesk.app" className="underline">Contact us</a>
+          <a href={supportCallHref()} className="underline">Call us</a>{' or '}
+          <a href={supportWhatsAppHref('Hi GlowDesk, I have a question about my plan.')} target="_blank" rel="noopener noreferrer" className="underline">chat on WhatsApp</a>
         </p>
       </div>
     </div>
