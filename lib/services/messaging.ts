@@ -260,7 +260,7 @@ function bookingEmailHtml(opts: {
 </html>`
 }
 
-async function sendEmail(to: string, subject: string, body: string, htmlOpts?: Parameters<typeof bookingEmailHtml>[0]): Promise<SendResult> {
+export async function sendEmail(to: string, subject: string, body: string, htmlOpts?: Parameters<typeof bookingEmailHtml>[0]): Promise<SendResult> {
   const apiKey = process.env.RESEND_API_KEY
   const from   = process.env.RESEND_FROM ?? 'GlowDesk <bookings@glowdeskapp.online>'
 

@@ -8,7 +8,7 @@ import { SUPPORT_PHONE } from '@/lib/support'
 
 import { NOTICE_DEFS, renderNotice, SAMPLE_VARS, type NoticeKind } from '@/lib/platform-notice-defaults'
 
-export type PlatformKind = 'admin_message' | 'admin_test' | NoticeKind
+export type PlatformKind = 'admin_message' | 'admin_test' | 'signup_alert' | NoticeKind
 
 const PRICING = `${APP_URL.replace(/^https?:\/\//, '')}/pricing`
 
@@ -55,7 +55,7 @@ async function logSend(entry: Record<string, unknown>) {
 }
 
 /** Sends one text from GlowDesk and logs it. */
-async function sendOne(to: string, message: string, meta: { tenantId: string | null; kind: PlatformKind; batchId?: string }) {
+export async function sendOne(to: string, message: string, meta: { tenantId: string | null; kind: PlatformKind; batchId?: string }) {
   const clean = message.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '').trim()
   const res   = await sendSMS(to, clean)
   await logSend({
@@ -189,6 +189,8 @@ export async function runAccountNotices() {
       count(await sendAccountNotice(doc.id, 'quiet_14d', monthKey(), { bookingLink: slug ? `${APP_URL.replace(/^https?:\/\//, '')}/book/${slug}` : `${APP_URL.replace(/^https?:\/\//, '')}` }))
     }
   }
+  // Texts to GlowDesk's owner about salons that signed up overnight
+  await import('@/lib/services/signup-alert').then(m => m.sendPendingSignupTexts()).catch(() => {})
   return out
 }
 

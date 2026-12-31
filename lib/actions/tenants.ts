@@ -119,5 +119,13 @@ export async function signUpNewTenant(data: {
     .then(m => m.sendAccountNotice(tenant.id, 'welcome', 'once'))
     .catch(() => {})
 
+  // Tell GlowDesk's owner about the new salon (text and email)
+  await import('@/lib/services/signup-alert')
+    .then(m => m.alertOwnerOfSignup({
+      tenantId: tenant.id, salon: data.salonName, ownerName: data.ownerName,
+      phone: data.phone || data.whatsappNumber, email: data.email,
+    }))
+    .catch(() => {})
+
   return { tenantId: tenant.id, uid: userRecord.uid }
 }

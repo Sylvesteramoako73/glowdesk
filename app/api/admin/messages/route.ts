@@ -49,6 +49,15 @@ export async function POST(req: NextRequest) {
 
   if (body.mode === 'check') return NextResponse.json(await checkMnotifyKey())
 
+  if (body.mode === 'signup_test') {
+    const { sendSignupAlertTest } = await import('@/lib/services/signup-alert')
+    const r = await sendSignupAlertTest()
+    return NextResponse.json({
+      text:  { ok: r.text.success,  error: r.text.error ?? null },
+      email: { ok: r.email.success, mock: (r.email as any).mock === true, error: (r.email as any).error ?? null },
+    })
+  }
+
   if (body.mode === 'test') {
     const r = await sendAdminTest(message || undefined)
     return NextResponse.json({ ok: r.success, error: r.error ?? null }, { status: r.success ? 200 : 502 })
