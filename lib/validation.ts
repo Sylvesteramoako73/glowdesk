@@ -11,6 +11,7 @@ export const ClientSchema = z.object({
   notes:       z.string().max(1000).optional(),
   tags:        z.string().max(200).optional(),
   dateOfBirth: isoDate.optional().or(z.literal('')),
+  smsOptOut:   z.boolean().optional(),
 })
 
 export const ServiceSchema = z.object({

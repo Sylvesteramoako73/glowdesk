@@ -260,7 +260,9 @@ export async function POST(req: NextRequest) {
     sendMessage(
       'sms',
       phone,
-      `Hi ${name}! Your booking request has been received.\n\n📅 ${date} at ${timeStr}\n💇 ${svcNames}\n\nWe'll confirm shortly. Thank you!`,
+      `Hi ${name}, we have your booking request for ${svcNames} on ${date} at ${timeStr}. We will confirm shortly. Thank you.`,
+      undefined,
+      { tenantId, kind: 'booking_confirmation', transactional: true },
     ).then(result => {
       if (!result.success && !result.mock) {
         console.error(`[book] SMS to ${phone} failed:`, result.error)

@@ -41,7 +41,11 @@ export async function POST(req: NextRequest) {
   if (type === 'charge.success') {
     let meta = data?.metadata
     if (typeof meta === 'string') { try { meta = JSON.parse(meta) } catch { meta = {} } }
-    if (meta?.plan && meta?.tenantId && data?.reference) {
+    if (meta?.type === 'sms_topup' && meta?.tenantId && data?.reference) {
+      const { applySmsTopup } = await import('@/lib/sms-credits')
+      const r = await applySmsTopup({ reference: String(data.reference) })
+      if (!r.ok) console.error('[billing/webhook] text top up not applied', data.reference, r.error)
+    } else if (meta?.plan && meta?.tenantId && data?.reference) {
       const result = await applyPlanPayment({ reference: String(data.reference) })
       if (!result.ok) console.error('[billing/webhook] plan payment not applied', data.reference, result.error)
     }

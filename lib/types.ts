@@ -77,6 +77,7 @@ export type Client = {
   totalVisits: number
   totalSpent: number
   preferredStaff: string | null
+  smsOptOut?: boolean
   createdAt: string
   updatedAt: string
 }

@@ -13,9 +13,33 @@ export function renderTemplate(template: string, vars: Record<string, string>): 
   return template.replace(/\{\{(\w+)\}\}/g, (_, key) => vars[key] ?? `{{${key}}}`)
 }
 
-// ── SMS via Twilio ────────────────────────────────────────────────────────────
+// ── SMS via mNotify (Ghana), Twilio as a fallback ──────────────────────────────
+// GlowDesk sends every salon's texts from its own mNotify account under one sender name
+// (MNOTIFY_SENDER_ID, default "GlowDesk"); each text starts with the salon's name.
 
-async function sendSMS(to: string, body: string): Promise<SendResult> {
+async function sendSMSViaMnotify(to: string, body: string): Promise<SendResult & { credits?: number }> {
+  const key    = process.env.MNOTIFY_API_KEY!
+  const sender = (process.env.MNOTIFY_SENDER_ID || 'GlowDesk').slice(0, 11)
+  try {
+    const res = await fetch(`https://api.mnotify.com/api/sms/quick?key=${encodeURIComponent(key)}`, {
+      method:  'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body:    JSON.stringify({ recipient: [normalizeLocalPhone(to)], sender, message: body, is_schedule: false, schedule_date: '' }),
+      signal:  AbortSignal.timeout(10000),
+    })
+    const data = await res.json().catch(() => null) as any
+    if (!res.ok || data?.status !== 'success') {
+      return { success: false, error: data?.message ?? `mNotify error ${res.status}` }
+    }
+    return { success: true, messageId: data?.summary?._id, credits: Number(data?.summary?.credit_used ?? 0) || undefined }
+  } catch (err: any) {
+    return { success: false, error: err.name === 'TimeoutError' ? 'mNotify timed out' : err.message }
+  }
+}
+
+async function sendSMS(to: string, body: string): Promise<SendResult & { credits?: number }> {
+  if (process.env.MNOTIFY_API_KEY) return sendSMSViaMnotify(to, body)
+
   const sid   = process.env.TWILIO_ACCOUNT_SID
   const token = process.env.TWILIO_AUTH_TOKEN
   const from  = process.env.TWILIO_FROM_SMS
@@ -33,6 +57,13 @@ async function sendSMS(to: string, body: string): Promise<SendResult> {
   } catch (err: any) {
     return { success: false, error: err.message }
   }
+}
+
+/** 024xxxxxxx stays local for mNotify; +233 / 233 numbers become 0xxxxxxxxx. */
+function normalizeLocalPhone(phone: string): string {
+  const d = phone.replace(/\D/g, '')
+  if (d.startsWith('233') && d.length === 12) return '0' + d.slice(3)
+  return d
 }
 
 // ── Phone number normalisation ────────────────────────────────────────────────
@@ -207,14 +238,82 @@ async function sendEmail(to: string, subject: string, body: string, htmlOpts?: P
 
 // ── Unified send function ─────────────────────────────────────────────────────
 
+export type SendMeta = {
+  tenantId?:      string | null
+  kind?:          string          // automation trigger, 'booking_confirmation', 'test'
+  clientId?:      string | null
+  transactional?: boolean         // confirmations may go out any time; others respect quiet hours
+}
+
+const QUIET_START = 21   // 9 PM Ghana time
+const QUIET_END   = 8    // 8 AM
+
+function accraHour() {
+  return Number(new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hour12: false, timeZone: 'Africa/Accra' }).format(new Date()))
+}
+
+/** SMS sends cost money, so they are checked, counted per salon and logged. */
+async function guardedSMS(recipient: string, message: string, meta: SendMeta): Promise<SendResult> {
+  const { adminDb } = await import('@/lib/firebase-admin')
+  const tenantId = meta.tenantId ?? null
+  let text       = message.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, '').replace(/[ \t]+\n/g, '\n').trim()
+
+  const log = async (status: string, extra: Record<string, unknown> = {}) => {
+    await adminDb.collection('smsLogs').add({
+      tenantId, kind: meta.kind ?? null, clientId: meta.clientId ?? null,
+      toLast4: recipient.replace(/\D/g, '').slice(-4), chars: text.length,
+      status, createdAt: new Date().toISOString(), ...extra,
+    }).catch(() => {})
+  }
+
+  if (!meta.transactional) {
+    const h = accraHour()
+    if (h >= QUIET_START || h < QUIET_END) { await log('skipped_quiet_hours'); return { success: false, error: 'Quiet hours' } }
+  }
+
+  if (tenantId) {
+    const [settingsSnap, tenantSnap, clientSnap] = await Promise.all([
+      adminDb.collection('settings').doc(tenantId).get(),
+      adminDb.collection('tenants').doc(tenantId).get(),
+      meta.clientId ? adminDb.collection('clients').doc(meta.clientId).get() : Promise.resolve(null),
+    ])
+    if (clientSnap?.exists && clientSnap.data()?.smsOptOut === true) {
+      await log('skipped_opted_out'); return { success: false, error: 'Client opted out of texts' }
+    }
+    const salonName = String(settingsSnap.data()?.salonName || tenantSnap.data()?.name || '').trim()
+    if (salonName && !text.toLowerCase().startsWith(salonName.toLowerCase())) text = `${salonName}: ${text}`
+  }
+
+  // Credits: monthly bundle first, then top ups; when both run out only essential texts go
+  let reserved: { source: 'bundle' | 'topup' | 'overage'; month: string } | null = null
+  const needed = Math.max(1, text.length <= 160 ? 1 : Math.ceil(text.length / 153))
+  if (tenantId && process.env.MNOTIFY_API_KEY) {
+    const { reserveCredits } = await import('@/lib/sms-credits')
+    const r = await reserveCredits(tenantId, meta.kind, needed)
+    if (!r.ok) { await log('skipped_no_credits'); return { success: false, error: r.reason } }
+    reserved = { source: r.source, month: r.month }
+  }
+
+  const result = await sendSMS(recipient, text)
+  if (reserved && tenantId && !result.success) {
+    const { refundCredits } = await import('@/lib/sms-credits')
+    await refundCredits(tenantId, reserved.month, reserved.source, needed)
+  }
+  await log(result.success ? (result.mock ? 'mock' : 'sent') : 'failed', {
+    credits: (result as any).credits ?? needed, source: reserved?.source ?? null, provider: process.env.MNOTIFY_API_KEY ? 'mnotify' : 'twilio', error: result.error ?? null,
+  })
+  return result
+}
+
 export async function sendMessage(
   channel: Channel,
   recipient: string,
   message: string,
   subject?: string,
+  meta: SendMeta = {},
 ): Promise<SendResult> {
   switch (channel) {
-    case 'sms':       return sendSMS(recipient, message)
+    case 'sms':       return guardedSMS(recipient, message, meta)
     case 'whatsapp':  return sendWhatsApp(recipient, message)
     case 'email':     return sendEmail(recipient, subject ?? 'Appointment Update', message)
     default:          return { success: false, error: `Unknown channel: ${channel}` }

@@ -76,7 +76,7 @@ export async function createClient(data: {
 }
 
 export async function updateClient(id: string, data: {
-  name?: string; phone?: string; email?: string; notes?: string; tags?: string; loyaltyTier?: string
+  name?: string; phone?: string; email?: string; notes?: string; tags?: string; loyaltyTier?: string; smsOptOut?: boolean
 }): Promise<Client> {
   await assertOwned('clients', id)
   const parsed = ClientSchema.partial().parse(data)

@@ -17,6 +17,7 @@ const AnimatedStat = dynamic(
   { ssr: false }
 )
 import { OnboardingChecklist } from '@/components/dashboard/onboarding-checklist'
+import { SmsCreditsCard } from '@/components/dashboard/sms-credits-card'
 
 const CARD_STYLES = [
   { grad: { background: 'linear-gradient(160deg,#2dd4bf 0%,#0d9488 100%)' }, shadow: '0 8px 32px rgba(13,148,136,0.35)' },
@@ -265,6 +266,7 @@ export default async function DashboardPage() {
 
           <OnboardingChecklist />
           <BookingLinkCard />
+          <SmsCreditsCard />
         </div>
       </div>
     </div>

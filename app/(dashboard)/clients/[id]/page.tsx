@@ -97,6 +97,13 @@ export default function ClientProfilePage({ params }: { params: { id: string } }
     })
   }
 
+  function toggleTexts(optOut: boolean) {
+    startTransition(async () => {
+      await updateClient(client.id, { smsOptOut: optOut })
+      setData((prev: any) => ({ ...prev, smsOptOut: optOut }))
+    })
+  }
+
   function saveTags() {
     startTransition(async () => {
       await updateClient(client.id, { tags })
@@ -208,6 +215,17 @@ export default function ClientProfilePage({ params }: { params: { id: string } }
               ? <textarea value={notes} onChange={e => setNotes(e.target.value)} rows={4} className="form-input w-full h-auto py-2 resize-none text-xs" placeholder="Add client notes…" />
               : <p className="text-xs text-gray-600 dark:text-gray-400 leading-relaxed">{client.notes || <span className="text-gray-400 italic">No notes yet.</span>}</p>
             }
+          </div>
+
+          {/* Text messages */}
+          <div className="card p-5">
+            <label className="flex items-start gap-3 text-sm cursor-pointer">
+              <input type="checkbox" className="mt-1" checked={!client.smsOptOut} onChange={e => toggleTexts(!e.target.checked)} />
+              <span>
+                <span className="font-semibold text-gray-900 dark:text-gray-100">Send text messages</span>
+                <span className="block text-xs text-gray-500 dark:text-gray-400 mt-0.5">Reminders, thank you and offer texts. Untick if the client asks you to stop.</span>
+              </span>
+            </label>
           </div>
 
           {/* Tags */}

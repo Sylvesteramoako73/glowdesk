@@ -75,7 +75,7 @@ async function processBeforeAppointment(auto: any): Promise<ProcessResult> {
       const message   = renderTemplate(auto.messageTemplate, aptVars(appt))
       const recipient = auto.channel === 'email' ? appt.clientEmail : appt.clientPhone
       if (!recipient) { result.skipped++; continue }
-      const send = await sendMessage(auto.channel, recipient, message, 'Appointment Reminder')
+      const send = await sendMessage(auto.channel, recipient, message, 'Appointment Reminder', { tenantId: auto.tenantId, kind: auto.trigger, clientId: appt.clientId })
       await logResult({ automationId: auto.id, tenantId: auto.tenantId, appointmentId: appt.id, clientId: appt.clientId, recipient, message, channel: auto.channel, status: send.success ? 'sent' : 'failed', error: send.error })
       send.success ? result.sent++ : result.failed++
     } else { result.skipped++ }
@@ -103,7 +103,7 @@ async function processAfterAppointment(auto: any): Promise<ProcessResult> {
       const message   = renderTemplate(auto.messageTemplate, aptVars(appt))
       const recipient = auto.channel === 'email' ? appt.clientEmail : appt.clientPhone
       if (!recipient) { result.skipped++; continue }
-      const send = await sendMessage(auto.channel, recipient, message, 'Thank you for your visit')
+      const send = await sendMessage(auto.channel, recipient, message, 'Thank you for your visit', { tenantId: auto.tenantId, kind: auto.trigger, clientId: appt.clientId })
       await logResult({ automationId: auto.id, tenantId: auto.tenantId, appointmentId: appt.id, clientId: appt.clientId, recipient, message, channel: auto.channel, status: send.success ? 'sent' : 'failed', error: send.error })
       send.success ? result.sent++ : result.failed++
     } else { result.skipped++ }
@@ -130,7 +130,7 @@ async function processBirthday(auto: any): Promise<ProcessResult> {
     const message   = renderTemplate(auto.messageTemplate, { client_name: client.name })
     const recipient = auto.channel === 'email' ? client.email : client.phone
     if (!recipient) { result.skipped++; continue }
-    const send = await sendMessage(auto.channel, recipient, message, 'Happy Birthday!')
+    const send = await sendMessage(auto.channel, recipient, message, 'Happy Birthday!', { tenantId: auto.tenantId, kind: auto.trigger, clientId: client.id })
     await logResult({ automationId: auto.id, tenantId: auto.tenantId, clientId: client.id, recipient, message, channel: auto.channel, status: send.success ? 'sent' : 'failed', error: send.error })
     send.success ? result.sent++ : result.failed++
   }
@@ -153,7 +153,7 @@ async function processNoVisit(auto: any): Promise<ProcessResult> {
     const message   = renderTemplate(auto.messageTemplate, { client_name: client.name })
     const recipient = auto.channel === 'email' ? client.email : client.phone
     if (!recipient) { result.skipped++; continue }
-    const send = await sendMessage(auto.channel, recipient, message, 'We miss you!')
+    const send = await sendMessage(auto.channel, recipient, message, 'We miss you!', { tenantId: auto.tenantId, kind: auto.trigger, clientId: client.id })
     await logResult({ automationId: auto.id, tenantId: auto.tenantId, clientId: client.id, recipient, message, channel: auto.channel, status: send.success ? 'sent' : 'failed', error: send.error })
     send.success ? result.sent++ : result.failed++
   }
@@ -178,7 +178,7 @@ async function processNoShow(auto: any): Promise<ProcessResult> {
       const message   = renderTemplate(auto.messageTemplate, { client_name: appt.clientName })
       const recipient = auto.channel === 'email' ? appt.clientEmail : appt.clientPhone
       if (!recipient) { result.skipped++; continue }
-      const send = await sendMessage(auto.channel, recipient, message, 'We missed you today')
+      const send = await sendMessage(auto.channel, recipient, message, 'We missed you today', { tenantId: auto.tenantId, kind: auto.trigger, clientId: appt.clientId })
       await logResult({ automationId: auto.id, tenantId: auto.tenantId, appointmentId: appt.id, clientId: appt.clientId, recipient, message, channel: auto.channel, status: send.success ? 'sent' : 'failed', error: send.error })
       send.success ? result.sent++ : result.failed++
     } else { result.skipped++ }
@@ -201,18 +201,20 @@ export async function runAutomationForEvent(
       const apptDoc = await adminDb.collection('appointments').doc(context.appointmentId).get()
       if (!apptDoc.exists) continue
       const appt = { id: apptDoc.id, ...apptDoc.data() } as any
+      if (appt.tenantId !== auto.tenantId) continue   // only this salon's own automations
       if (await alreadySent(auto.id, appt.id)) continue
       const vars    = { ...aptVars(appt), new_tier: context.newTier ?? '' }
       const message = renderTemplate(auto.messageTemplate, vars)
-      const send    = await sendMessage(auto.channel, appt.clientPhone, message)
+      const send    = await sendMessage(auto.channel, appt.clientPhone, message, undefined, { tenantId: auto.tenantId, kind: auto.trigger, clientId: appt.clientId })
       await logResult({ automationId: auto.id, appointmentId: appt.id, clientId: appt.clientId, recipient: appt.clientPhone, message, channel: auto.channel, status: send.success ? 'sent' : 'failed', error: send.error })
     } else if (context.clientId) {
       const clientDoc = await adminDb.collection('clients').doc(context.clientId).get()
       if (!clientDoc.exists) continue
       const client = { id: clientDoc.id, ...clientDoc.data() } as any
+      if (client.tenantId !== auto.tenantId) continue  // only this salon's own automations
       if (await alreadySent(auto.id, null, client.id)) continue
       const message = renderTemplate(auto.messageTemplate, { client_name: client.name, new_tier: context.newTier ?? '' })
-      const send    = await sendMessage(auto.channel, client.phone, message)
+      const send    = await sendMessage(auto.channel, client.phone, message, undefined, { tenantId: auto.tenantId, kind: auto.trigger, clientId: client.id })
       await logResult({ automationId: auto.id, clientId: client.id, recipient: client.phone, message, channel: auto.channel, status: send.success ? 'sent' : 'failed', error: send.error })
     }
   }
@@ -239,7 +241,7 @@ async function processNewClient(auto: any): Promise<ProcessResult> {
     })
     const recipient = auto.channel === 'email' ? client.email : client.phone
     if (!recipient) { result.skipped++; continue }
-    const send = await sendMessage(auto.channel, recipient, message, `Welcome to ${auto.name}`)
+    const send = await sendMessage(auto.channel, recipient, message, `Welcome to ${auto.name}`, { tenantId: auto.tenantId, kind: auto.trigger, clientId: client.id })
     await logResult({ automationId: auto.id, tenantId: auto.tenantId, clientId: client.id, recipient, message, channel: auto.channel, status: send.success ? 'sent' : 'failed', error: send.error })
     send.success ? result.sent++ : result.failed++
   }
@@ -264,7 +266,7 @@ async function processReviewRequest(auto: any): Promise<ProcessResult> {
       const message  = renderTemplate(auto.messageTemplate, aptVars(appt))
       const recipient = auto.channel === 'email' ? appt.clientEmail : appt.clientPhone
       if (!recipient) { result.skipped++; continue }
-      const send = await sendMessage(auto.channel, recipient, message, 'How was your visit?')
+      const send = await sendMessage(auto.channel, recipient, message, 'How was your visit?', { tenantId: auto.tenantId, kind: auto.trigger, clientId: appt.clientId })
       await logResult({ automationId: auto.id, tenantId: auto.tenantId, appointmentId: appt.id, clientId: appt.clientId, recipient, message, channel: auto.channel, status: send.success ? 'sent' : 'failed', error: send.error })
       send.success ? result.sent++ : result.failed++
     } else { result.skipped++ }

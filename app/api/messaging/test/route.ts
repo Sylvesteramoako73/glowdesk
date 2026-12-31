@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { cookies } from 'next/headers'
-import { adminAuth } from '@/lib/firebase-admin'
+import { getSessionUser } from '@/lib/auth'
 import { sendMessage } from '@/lib/services/messaging'
 import { rateLimit } from '@/lib/rate-limit'
 
@@ -13,14 +13,17 @@ export async function POST(req: NextRequest) {
   if (!allowed) return NextResponse.json({ error: 'Too many requests' }, { status: 429 })
 
   try {
-    await adminAuth.verifySessionCookie(session)
+    const user = await getSessionUser()
+    if (!user?.tenantId || user.role !== 'owner') return NextResponse.json({ error: 'Only the salon owner can send test messages' }, { status: 403 })
     const { phone, channel } = await req.json()
     if (!phone) return NextResponse.json({ error: 'Phone required' }, { status: 400 })
 
     const result = await sendMessage(
       channel ?? 'sms',
       phone,
-      'GlowDesk test message — your messaging is configured correctly! ✓'
+      'GlowDesk test message. Your text messages are working.',
+      undefined,
+      { tenantId: user.tenantId, kind: 'test', transactional: true },
     )
 
     return NextResponse.json({
