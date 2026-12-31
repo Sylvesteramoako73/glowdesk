@@ -109,13 +109,18 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: 'Deposit payment reference is missing.' }, { status: 400, headers: CORS })
       }
       const v = await verifyPayment(paystackRef)
-      const metaTenant = String(v.metadata?.tenantId ?? '')
+      const metaTenant  = String(v.metadata?.tenantId ?? '')
+      // The deposit part (what comes off the bill) is set by the server when the payment starts;
+      // the client also paid Paystack's fee on top of it
+      const metaDeposit = Number(v.metadata?.depositGHS)
+      const depositPart = Number.isFinite(metaDeposit) && metaDeposit > 0 ? metaDeposit : v.amount
       const okPayment =
         v.success && v.paid &&
         (v.currency ?? 'GHS') === 'GHS' &&
         metaTenant === tenantId &&
-        v.amount > 0 &&
-        v.amount <= totalPrice + 0.01
+        depositPart > 0 &&
+        depositPart <= v.amount + 0.01 &&
+        depositPart <= totalPrice + 0.01
       if (!okPayment) {
         console.error('[book] deposit rejected', paystackRef, { success: v.success, paid: v.paid, amount: v.amount, metaTenant })
         return NextResponse.json(
@@ -126,7 +131,7 @@ export async function POST(req: NextRequest) {
       // Claim the reference once; a second booking with the same payment is refused
       try {
         await adminDb.collection('depositPayments').doc(paystackRef).create({
-          tenantId, amountGHS: v.amount, bookingRef: bookingRef ?? null, createdAt: new Date().toISOString(),
+          tenantId, amountGHS: depositPart, paidGHS: v.amount, bookingRef: bookingRef ?? null, createdAt: new Date().toISOString(),
         })
       } catch {
         if (bookingRef) {
@@ -136,7 +141,7 @@ export async function POST(req: NextRequest) {
         }
         return NextResponse.json({ error: 'This deposit payment has already been used.' }, { status: 409, headers: CORS })
       }
-      depositVerified = v.amount
+      depositVerified = depositPart
       const salonSettings = (await adminDb.collection('settings').doc(tenantId).get()).data() ?? {}
       depositSplitToSalon = !!v.subaccountCode && v.subaccountCode === salonSettings.paystackSubaccountCode
       if (v.subaccountCode && !depositSplitToSalon) {

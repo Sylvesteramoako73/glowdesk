@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation'
 import { MapPin, Phone, MessageCircle, Scissors } from 'lucide-react'
 import { getPublicSalonData } from '@/lib/actions/public-booking'
 import { PublicBookingView } from './view'
+import { paystackFeePercentServer } from '@/lib/deposit-config'
 import { BookingGallery } from './gallery'
 
 export const dynamic = 'force-dynamic'
@@ -19,7 +20,7 @@ export default async function PublicBookingPage({ params }: { params: { slug: st
   const data = await getPublicSalonData(params.slug)
   if (!data) notFound()
 
-  const { tenantId, salonName, settings, services, staff, locations, packages, depositSubaccount, depositsEnabled } = data
+  const { tenantId, salonName, settings, services, staff, locations, packages, depositsEnabled } = data
   const hasWhatsApp = !!settings.whatsappNumber
   const hasPhone    = !!settings.phone
   const hasAddress  = !!settings.address
@@ -114,7 +115,7 @@ export default async function PublicBookingPage({ params }: { params: { slug: st
             locations={locations}
             packages={packages}
             depositPct={depositsEnabled ? (settings.depositPct ?? 0) : 0}
-            depositSubaccount={depositSubaccount}
+            feePct={paystackFeePercentServer()}
           />
         )}
       </div>

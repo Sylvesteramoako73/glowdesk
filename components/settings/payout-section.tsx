@@ -104,7 +104,9 @@ export function PayoutSection() {
               <p className="text-xs mt-0.5">
                 {connected.bankName}{connected.last4 ? ` ending ${connected.last4}` : ''}{connected.accountName ? ` · ${connected.accountName}` : ''}
               </p>
-              <p className="text-xs mt-1 text-green-700 dark:text-green-400">Paystack usually pays out the next working day.</p>
+              <p className="text-xs mt-1 text-green-700 dark:text-green-400">
+                {platformPct ? `You get ${100 - platformPct}% of each deposit; clients pay the Paystack fee. ` : ''}Paystack usually pays out the next working day.
+              </p>
             </div>
           </div>
           <button type="button" onClick={() => { setEditing(true); setResult(null) }} className="text-xs font-semibold underline shrink-0">Change</button>
@@ -185,8 +187,8 @@ export function PayoutSection() {
           )}
 
           <p className="text-xs text-gray-500">
-            Paystack checks these details. Each deposit is paid to this account
-            {platformPct ? `, less GlowDesk's ${platformPct}% service fee` : ''}, and Paystack&apos;s processing fee comes out of your share.
+            Paystack checks these details. You receive {platformPct ? `${100 - platformPct}%` : 'all'} of each deposit
+            {platformPct ? `, after GlowDesk's ${platformPct}% service fee` : ''}. Clients pay Paystack&apos;s processing fee on top, so nothing else comes out of your share.
           </p>
 
           <div className="flex gap-2">

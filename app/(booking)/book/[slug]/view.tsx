@@ -6,20 +6,21 @@ import { formatCurrency, cn } from '@/lib/utils'
 import type { Service, Staff } from '@/lib/types'
 import type { Location } from '@/lib/actions/locations'
 import type { ServicePackage } from '@/lib/actions/packages'
+import { quoteDeposit } from '@/lib/deposit-pricing'
 
 declare global {
   interface Window {
-    PaystackPop: {
-      setup(options: {
-        key: string; email: string; amount: number; currency: string
-        ref: string; metadata?: Record<string, unknown>
-        subaccount?: string; bearer?: 'subaccount' | 'account'
-        onClose?: () => void
-        callback: (response: { reference: string }) => void
-      }): { openIframe(): void }
+    PaystackPop: new () => {
+      resumeTransaction(accessCode: string, callbacks?: {
+        onSuccess?: (tx: { reference: string }) => void
+        onCancel?: () => void
+        onError?: (err: { message?: string }) => void
+      }): void
     }
   }
 }
+
+const money2 = (n: number) => '₵' + n.toFixed(2)
 
 const TIME_SLOTS = [
   '08:00','08:30','09:00','09:30','10:00','10:30',
@@ -51,9 +52,10 @@ type Props = {
   packages:   ServicePackage[]
   depositPct: number
   depositSubaccount?: string | null
+  feePct?: number
 }
 
-export function PublicBookingView({ tenantId, salonName: _salonName, services, staff, locations, packages, depositPct, depositSubaccount }: Props) {
+export function PublicBookingView({ tenantId, salonName: _salonName, services, staff, locations, packages, depositPct, feePct = 1.95 }: Props) {
   const multiLocation = locations.length > 1
 
   const [step, setStep]           = useState(1)
@@ -104,6 +106,10 @@ export function PublicBookingView({ tenantId, salonName: _salonName, services, s
   }
 
   const depositAmount = depositPct > 0 ? Math.round(total * depositPct / 100) : 0
+  // The client pays Paystack's fee on top, so the salon gets its full share
+  const depositQuote  = quoteDeposit(depositAmount, feePct)
+  const [paying, setPaying] = useState(false)
+  const [pendingRef, setPendingRef] = useState<string | null>(null)
   const canPayDeposit = depositAmount > 0 && !!PAYSTACK_KEY && !!name && !!phone
 
   async function book(opts: { withDeposit: boolean; ref?: string }) {
@@ -143,27 +149,40 @@ export function PublicBookingView({ tenantId, salonName: _salonName, services, s
     await book({ withDeposit: false })
   }
 
-  function handlePayDeposit() {
-    if (!canPayDeposit) return
-    const clientEmail = email || `${phone.replace(/\D/g, '')}@booking.glowdeskapp.online`
-    const ref = `glowdesk-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
-    const handler = window.PaystackPop.setup({
-      key:      PAYSTACK_KEY,
-      email:    clientEmail,
-      amount:   depositAmount * 100,
-      currency: 'GHS',
-      ref,
-      metadata: { name, phone, tenantId },
-      // Split at payment time: the deposit settles straight to the salon's own account.
-      // The salon's share pays the Paystack fee.
-      ...(depositSubaccount ? { subaccount: depositSubaccount, bearer: 'subaccount' as const } : {}),
-      onClose:  () => {},
-      callback: async (response) => {
-        setDepositPaid(true)
-        await book({ withDeposit: true, ref: response.reference })
-      },
-    })
-    handler.openIframe()
+  async function handlePayDeposit() {
+    if (!canPayDeposit || paying) return
+    setPaying(true); setError('')
+    try {
+      // The server sets the amount, fee and split, then the Paystack window opens
+      const res = await fetch('/api/book/deposit', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tenantId, serviceIds: selectedSvcs, name, phone, email }),
+      })
+      const j = await res.json()
+      if (!res.ok) throw new Error(j.error ?? 'Could not start the payment')
+      if (!window.PaystackPop) throw new Error('Payment window is still loading. Please try again.')
+      setPendingRef(j.reference)
+      new window.PaystackPop().resumeTransaction(j.accessCode, {
+        onSuccess: async (tx) => {
+          setDepositPaid(true); setPendingRef(null)
+          await book({ withDeposit: true, ref: tx?.reference ?? j.reference })
+          setPaying(false)
+        },
+        onCancel: () => setPaying(false),
+        onError:  (e) => { setError(e?.message ?? 'Payment failed'); setPaying(false) },
+      })
+    } catch (err: any) {
+      setError(err.message); setPaying(false)
+    }
+  }
+
+  // Safety net if the payment window closes without telling us: the server checks with Paystack
+  async function confirmPaid() {
+    if (!pendingRef) return
+    const ref = pendingRef
+    setPaying(true)
+    await book({ withDeposit: true, ref })
+    setPaying(false)
   }
 
   function reset() {
@@ -197,7 +216,7 @@ export function PublicBookingView({ tenantId, salonName: _salonName, services, s
 
   return (
     <div className="space-y-4">
-      {PAYSTACK_KEY && <Script src="https://js.paystack.co/v1/inline.js" strategy="lazyOnload" />}
+      {PAYSTACK_KEY && <Script src="https://js.paystack.co/v2/inline.js" strategy="lazyOnload" />}
 
       {/* ── Step indicator ────────────────────────────────────────────────────── */}
       <div className="flex items-center gap-0">
@@ -557,7 +576,14 @@ export function PublicBookingView({ tenantId, salonName: _salonName, services, s
                 <ShieldCheck className="h-4 w-4 shrink-0 mt-0.5" />
                 {depositPaid
                   ? <span>Deposit of <strong>{formatCurrency(depositAmount)}</strong> paid ✓</span>
-                  : <span>A deposit of <strong>{formatCurrency(depositAmount)}</strong> ({depositPct}%) secures your booking. You can also book without paying now.</span>
+                  : <div className="flex-1 space-y-2">
+                      <p>A {depositPct}% deposit secures your booking and comes off your bill at the salon. You can also book without paying now.</p>
+                      <div className="rounded-lg bg-white/70 border border-amber-200 px-3 py-2 space-y-1 text-gray-800">
+                        <div className="flex justify-between"><span>Deposit</span><span>{money2(depositQuote.depositGHS)}</span></div>
+                        <div className="flex justify-between"><span>Processing fee</span><span>{money2(depositQuote.feeGHS)}</span></div>
+                        <div className="flex justify-between font-semibold border-t border-amber-200 pt-1"><span>Total today</span><span>{money2(depositQuote.totalGHS)}</span></div>
+                      </div>
+                    </div>
                 }
               </div>
             )}
@@ -595,14 +621,19 @@ export function PublicBookingView({ tenantId, salonName: _salonName, services, s
             <button
               type="button"
               onClick={handlePayDeposit}
-              disabled={loading || !name || !phone}
+              disabled={loading || paying || !name || !phone}
               className="w-full flex items-center justify-center gap-2 h-12 bg-teal-600 hover:bg-teal-700 disabled:bg-gray-200 disabled:text-gray-400 disabled:cursor-not-allowed text-white font-semibold rounded-xl text-sm transition-colors"
             >
               {loading
                 ? <><Loader2 className="h-4 w-4 animate-spin" /> Processing…</>
-                : <><ShieldCheck className="h-4 w-4" /> Pay Deposit &amp; Book — {formatCurrency(depositAmount)}</>
+                : <><ShieldCheck className="h-4 w-4" /> Pay Deposit &amp; Book · {money2(depositQuote.totalGHS)}</>
               }
             </button>
+            {pendingRef && !depositPaid && !loading && (
+              <button type="button" onClick={confirmPaid} className="w-full h-10 text-xs font-medium text-teal-700 underline">
+                I have paid, finish my booking
+              </button>
+            )}
             <button
               form="public-booking-form"
               type="submit"
