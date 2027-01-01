@@ -28,6 +28,15 @@ export type SalonSettings = {
   depositPct:              number
   workingHours:            WorkingHours
   galleryImages?:          string[]
+  // Public booking page look (all optional; the page falls back to sensible defaults)
+  logoUrl?:                string
+  coverImageUrl?:          string
+  about?:                  string
+  brandColor?:             string   // hex, e.g. #4A3728
+  instagramUrl?:           string
+  tiktokUrl?:              string
+  facebookUrl?:            string
+  amenities?:              string[] // keys from BOOKING_AMENITIES
   payoutMomoNumber?:       string
   payoutNetwork?:          MomoNetwork
   paystackRecipientCode?:  string

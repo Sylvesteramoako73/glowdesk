@@ -24,7 +24,7 @@ const BookSchema = z.object({
   notes:         z.string().max(500).optional(),
   depositPaid:   z.boolean().optional(),
   depositAmount: z.number().min(0).optional(),
-  paystackRef:   z.string().max(200).optional(),
+  paystackRef:   z.string().max(200).optional().nullable(),
   bookingRef:    z.string().max(100).optional(),
 })
 
@@ -34,6 +34,25 @@ function escapeHtml(v: string) {
 
 export async function OPTIONS() {
   return new NextResponse(null, { status: 204, headers: CORS })
+}
+
+/** True when this stylist already has a pending or confirmed visit that overlaps this time. */
+async function staffHasClash(staffId: string, date: string, startTime: string, duration: number) {
+  const snap = await adminDb.collection('appointments')
+    .where('staffId', '==', staffId)
+    .where('date',    '==', date)
+    .where('status',  'in', ['pending', 'confirmed'])
+    .get()
+  const [sh, sm] = startTime.split(':').map(Number)
+  const newStart = sh * 60 + sm
+  const newEnd   = newStart + duration
+  return snap.docs.some(doc => {
+    const a = doc.data()
+    const [ah, am] = String(a.startTime ?? '00:00').split(':').map(Number)
+    const aStart   = ah * 60 + am
+    const aEnd     = aStart + (Number(a.duration) || 0)
+    return newStart < aEnd && newEnd > aStart
+  })
 }
 
 export async function POST(req: NextRequest) {
@@ -95,7 +114,12 @@ export async function POST(req: NextRequest) {
         .get()
       const inBranch  = staffSnap.docs.filter(d => !locationId || !d.data().locationId || d.data().locationId === locationId)
       const available = inBranch.filter(d => d.data().isAvailable)
-      const picked    = available[0] ?? inBranch[0]
+      // Pick the first stylist who is free at this time, so "any stylist" never clashes when someone is free
+      const ordered   = [...available, ...inBranch.filter(d => !d.data().isAvailable)]
+      let picked      = ordered[0]
+      for (const d of ordered) {
+        if (!(await staffHasClash(d.id, date, startTime, duration))) { picked = d; break }
+      }
       resolvedStaffId = picked?.id ?? ''
       staffName       = picked?.data()?.name ?? 'Staff'
     }
@@ -161,23 +185,7 @@ export async function POST(req: NextRequest) {
 
     // Double-booking check — query same staff + date, check overlap in memory
     if (resolvedStaffId) {
-      const snap = await adminDb.collection('appointments')
-        .where('staffId', '==', resolvedStaffId)
-        .where('date',    '==', date)
-        .where('status',  'in', ['pending', 'confirmed'])
-        .get()
-
-      const [sh, sm] = startTime.split(':').map(Number)
-      const newStart = sh * 60 + sm
-      const newEnd   = newStart + duration
-
-      const conflict = snap.docs.some(doc => {
-        const a = doc.data()
-        const [ah, am] = (a.startTime as string).split(':').map(Number)
-        const aStart   = ah * 60 + am
-        const aEnd     = aStart + (a.duration as number ?? 0)
-        return newStart < aEnd && newEnd > aStart
-      })
+      const conflict = await staffHasClash(resolvedStaffId, date, startTime, duration)
 
       if (conflict) {
         return NextResponse.json(

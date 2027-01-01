@@ -4,6 +4,7 @@
 import { useState, useEffect } from 'react'
 import { Check, Loader2, Eye, EyeOff, Shield, Crown, User, MessageSquare, CheckCircle, XCircle, CalendarDays, Link2, Unlink, Smartphone, Wifi, WifiOff } from 'lucide-react'
 import { GallerySection } from '@/components/settings/gallery-section'
+import { BookingPageSection } from '@/components/settings/booking-page-section'
 import { PayoutSection } from '@/components/settings/payout-section'
 import { getGlowDeskTexts, setGlowDeskTexts } from '@/lib/actions/settings'
 import {
@@ -692,6 +693,13 @@ export default function SettingsPage() {
         {myRole === 'owner' && (
           <Section title="Photo Gallery" description="Showcase your work on your public booking page. Clients see these photos before they book.">
             <GallerySection />
+          </Section>
+        )}
+
+        {/* Booking page look */}
+        {myRole === 'owner' && (
+          <Section title="Booking page" description="Your logo, cover photo, colour and details on the page clients use to book you online.">
+            <BookingPageSection />
           </Section>
         )}
 

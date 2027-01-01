@@ -3,6 +3,7 @@ import { adminDb, docData } from '@/lib/firebase-admin'
 import type { Service, Staff, SalonSettings } from '@/lib/types'
 import type { Location } from '@/lib/actions/locations'
 import type { ServicePackage } from '@/lib/actions/packages'
+import { DEMO_SLUG, demoSalonData } from '@/lib/booking-demo'
 
 export type PublicSalonData = {
   tenantId: string
@@ -17,6 +18,14 @@ export type PublicSalonData = {
 }
 
 export async function getPublicSalonData(slug: string): Promise<PublicSalonData | null> {
+  // The sample page works even where the database is not set up (for example a preview build)
+  if (slug === DEMO_SLUG) {
+    const real = await Promise.race([
+      adminDb.collection('tenants').where('slug', '==', slug).limit(1).get().catch(() => null),
+      new Promise<null>(r => setTimeout(() => r(null), 3000)),
+    ])
+    if (!real || real.empty) return demoSalonData()
+  }
   const tenantSnap = await adminDb.collection('tenants')
     .where('slug', '==', slug).limit(1).get()
   if (tenantSnap.empty) return null

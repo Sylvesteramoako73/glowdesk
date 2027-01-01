@@ -7,7 +7,7 @@ const MARKETING_HOSTS = new Set(['glowdeskapp.online', 'www.glowdeskapp.online']
 const BOOKING_HOSTS = new Set(['book.glowdeskapp.online'])
 
 // Public routes on the app domain that never require a session
-const PUBLIC = ['/login', '/signup', '/admin-login', '/api/auth', '/api/book', '/book', '/admin', '/api/admin']
+const PUBLIC = ['/login', '/signup', '/admin-login', '/api/auth', '/api/book', '/api/public', '/book', '/admin', '/api/admin']
 
 function isPublic(pathname: string) {
   return PUBLIC.some(p => pathname.startsWith(p))

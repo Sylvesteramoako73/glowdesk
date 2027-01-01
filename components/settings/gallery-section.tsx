@@ -20,7 +20,7 @@ export function GallerySection() {
       fetch('/api/tenant').then(r => r.ok ? r.json() : null),
       getSalonSettings(),
     ]).then(([tenant, settings]) => {
-      if (tenant?.id) setTenantId(tenant.id)
+      if (tenant?.tenantId ?? tenant?.id) setTenantId(tenant.tenantId ?? tenant.id)
       setImages(settings.galleryImages ?? [])
       setLoaded(true)
     })
