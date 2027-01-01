@@ -90,14 +90,14 @@ export function HeroActions({ salonName, phone, whatsapp, hasAddress, variant }:
 
   if (variant === 'desktop') {
     return (
-      <div className="hidden flex-wrap gap-2 md:flex">
+      <div className="hidden shrink-0 gap-2 md:flex">
         {items.map(({ key, label, Icon, href, external }) => (
           <a key={key} href={href} {...(external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
-            className="flex h-12 items-center gap-2 rounded-full bg-white/20 px-5 text-[15px] font-medium text-white backdrop-blur-md transition hover:bg-white/30">
+            className="flex h-12 items-center gap-2 whitespace-nowrap rounded-full bg-white/20 px-5 text-[15px] font-medium text-white backdrop-blur-md transition hover:bg-white/30">
             <Icon className="h-[18px] w-[18px]" />{label}
           </a>
         ))}
-        <button onClick={share} className="flex h-12 items-center gap-2 rounded-full bg-white/20 px-5 text-[15px] font-medium text-white backdrop-blur-md transition hover:bg-white/30">
+        <button onClick={share} className="flex h-12 items-center gap-2 whitespace-nowrap rounded-full bg-white/20 px-5 text-[15px] font-medium text-white backdrop-blur-md transition hover:bg-white/30">
           <Share2 className="h-[18px] w-[18px]" />{copied ? 'Link copied' : 'Share'}
         </button>
       </div>

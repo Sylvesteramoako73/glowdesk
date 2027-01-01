@@ -316,7 +316,7 @@ export function BookingFlow(p: Props) {
         <p className="text-[15px] text-[#6B6B6B]">No services chosen yet.</p>
       ) : (
         <>
-          {(branch || date) && (
+          {(branch || (date && time)) && (
             <div className="space-y-1.5 border-b border-[#EFEFF0] pb-4 text-sm text-[#3A3A3A]">
               {branch && <p className="flex items-center gap-2"><MapPin className="h-4 w-4 text-[#8A8A8A]" />{branch.name}</p>}
               {date && time && <p className="flex items-center gap-2"><Calendar className="h-4 w-4 text-[#8A8A8A]" />{dateLabel(date)}, {fmt12(time)}</p>}

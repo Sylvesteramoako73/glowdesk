@@ -75,7 +75,7 @@ export default async function SalonPage({ params }: { params: { slug: string } }
         <div className="absolute inset-0 -z-10 bg-gradient-to-t from-black/75 via-black/25 to-black/10" />
         <div className="mx-auto flex min-h-[420px] max-w-6xl flex-col justify-end px-4 pb-8 pt-24 sm:min-h-[520px] sm:px-6 sm:pb-12">
           <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
-            <div className="max-w-2xl">
+            <div className="min-w-0 max-w-2xl">
               <h1 className="text-4xl font-bold tracking-tight text-white sm:text-6xl">{salonName}</h1>
               {settings.tagline && <p className="mt-3 text-base text-white/85 sm:text-lg">{settings.tagline}</p>}
               <p className="mt-3 flex items-center gap-2 text-sm font-medium text-white sm:text-base">
