@@ -19,6 +19,11 @@ async function getOnboardingStatus() {
     hasStaff:        !staffSnap.empty,
     hasWorkingHours: !!(s?.workingHours),
     hasPhone:        !!(s?.phone),
+    hasAddress:      !!(s?.address),
+    hasPhotos:       (s?.galleryImages ?? []).length > 0,
+    hasBranding:     !!(s?.logoUrl || s?.coverImageUrl),
+    hasAbout:        !!(s?.about),
+    hasPayouts:      !!(s?.paystackSubaccountCode),
   }
 }
 
@@ -26,7 +31,7 @@ const STEPS = [
   {
     key: 'hasService' as const,
     label: 'Add your first service',
-    desc:  'Hair, nails, facials — add what you offer',
+    desc:  'Hair, nails, facials: add what you offer',
     href:  '/services',
     cta:   'Add service',
   },
@@ -47,9 +52,44 @@ const STEPS = [
   {
     key: 'hasPhone' as const,
     label: 'Add your contact details',
-    desc:  'Phone & address shown on your booking page',
+    desc:  'Your phone number, shown on your booking page',
     href:  '/settings',
     cta:   'Update settings',
+  },
+  {
+    key: 'hasAddress' as const,
+    label: 'Add your address',
+    desc:  'Clients see a map and get directions on your booking page',
+    href:  '/settings',
+    cta:   'Add address',
+  },
+  {
+    key: 'hasPhotos' as const,
+    label: 'Upload photos of your work',
+    desc:  'They fill the Gallery on your booking page',
+    href:  '/settings',
+    cta:   'Add photos',
+  },
+  {
+    key: 'hasBranding' as const,
+    label: 'Add your logo and cover photo',
+    desc:  'Under Booking page in Settings, with your colour',
+    href:  '/settings',
+    cta:   'Add logo',
+  },
+  {
+    key: 'hasAbout' as const,
+    label: 'Tell clients about your salon',
+    desc:  'A short About section for your booking page',
+    href:  '/settings',
+    cta:   'Write about',
+  },
+  {
+    key: 'hasPayouts' as const,
+    label: 'Connect where deposits are paid',
+    desc:  'Take booking deposits and sell gift cards online',
+    href:  '/settings',
+    cta:   'Connect',
   },
 ]
 
