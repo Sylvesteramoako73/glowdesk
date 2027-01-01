@@ -69,5 +69,12 @@ export function demoSalonData(): PublicSalonData {
     packages: [],
     depositSubaccount: null,
     depositsEnabled: false,
+    products: [
+      { id: 'p1', name: 'Shea butter hair cream', brand: 'Amara Naturals', category: 'Hair care', price: 85, inStock: true },
+      { id: 'p2', name: 'Moisturising shampoo, 500 ml', brand: 'Amara Naturals', category: 'Hair care', price: 120, inStock: true },
+      { id: 'p3', name: 'Edge control gel', brand: null, category: 'Hair care', price: 45, inStock: false },
+      { id: 'p4', name: 'Cuticle oil', brand: null, category: 'Nails', price: 40, inStock: true },
+      { id: 'p5', name: 'Vitamin C face serum', brand: 'Glow Lab', category: 'Skin care', price: 180, inStock: true },
+    ],
   }
 }

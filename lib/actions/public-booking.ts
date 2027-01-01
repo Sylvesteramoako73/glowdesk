@@ -15,6 +15,17 @@ export type PublicSalonData = {
   packages: ServicePackage[]
   depositSubaccount: string | null   // salon's Paystack subaccount; deposits split straight to it
   depositsEnabled: boolean           // false when the salon has nowhere to receive deposits yet
+  products: PublicProduct[]          // what the salon sells, for the Shop page
+}
+
+/** Only what a client needs to see: never cost price or stock counts. */
+export type PublicProduct = {
+  id: string
+  name: string
+  brand: string | null
+  category: string
+  price: number
+  inStock: boolean
 }
 
 export async function getPublicSalonData(slug: string): Promise<PublicSalonData | null> {
@@ -34,12 +45,13 @@ export async function getPublicSalonData(slug: string): Promise<PublicSalonData 
   const tenantId   = tenantDoc.id
   const tenantData = tenantDoc.data()
 
-  const [servicesSnap, staffSnap, settingsDoc, locationsSnap, packagesSnap] = await Promise.all([
+  const [servicesSnap, staffSnap, settingsDoc, locationsSnap, packagesSnap, inventorySnap] = await Promise.all([
     adminDb.collection('services').where('tenantId', '==', tenantId).get(),
     adminDb.collection('staff').where('tenantId', '==', tenantId).where('isActive', '==', true).get(),
     adminDb.collection('settings').doc(tenantId).get(),
     adminDb.collection('locations').where('tenantId', '==', tenantId).get(),
     adminDb.collection('packages').where('tenantId', '==', tenantId).where('isActive', '==', true).get(),
+    adminDb.collection('inventory').where('tenantId', '==', tenantId).get().catch(() => null),
   ])
 
   const services = servicesSnap.docs
@@ -69,5 +81,14 @@ export async function getPublicSalonData(slug: string): Promise<PublicSalonData 
     .map(d => docData(d) as ServicePackage)
     .sort((a, b) => a.name.localeCompare(b.name))
 
-  return { tenantId, salonName, settings, services, staff, locations, packages, depositSubaccount, depositsEnabled }
+  const products: PublicProduct[] = rawSettings.shopEnabled === false || !inventorySnap ? [] : inventorySnap.docs
+    .map(d => ({ id: d.id, p: d.data() }))
+    .filter(({ p }) => p.isActive !== false && Number(p.sellingPrice) > 0 && p.name)
+    .map(({ id, p }) => ({
+      id, name: String(p.name), brand: p.brand ? String(p.brand) : null, category: String(p.category || 'Products'),
+      price: Number(p.sellingPrice), inStock: Number(p.stockLevel) > 0,
+    }))
+    .sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name))
+
+  return { tenantId, salonName, settings, services, staff, locations, packages, depositSubaccount, depositsEnabled, products }
 }

@@ -11,6 +11,7 @@ const BOOKING_APP_URL = process.env.NEXT_PUBLIC_BOOKING_APP_URL ?? 'https://book
 type Form = {
   logoUrl: string; coverImageUrl: string; about: string; brandColor: string; whatsappNumber: string
   instagramUrl: string; tiktokUrl: string; facebookUrl: string; amenities: string[]
+  shopEnabled: boolean; giftCardsEnabled: boolean
 }
 
 const inputCls = 'w-full h-10 px-3 border border-gray-200 dark:border-gray-700 rounded-lg text-sm bg-white dark:bg-gray-900 focus:outline-none focus:ring-2 focus:ring-teal-500'
@@ -22,7 +23,7 @@ export function BookingPageSection() {
   const [gallery, setGallery] = useState<string[]>([])
   const [form, setForm] = useState<Form>({
     logoUrl: '', coverImageUrl: '', about: '', brandColor: DEFAULT_BRAND_COLOR, whatsappNumber: '',
-    instagramUrl: '', tiktokUrl: '', facebookUrl: '', amenities: [],
+    instagramUrl: '', tiktokUrl: '', facebookUrl: '', amenities: [], shopEnabled: true, giftCardsEnabled: true,
   })
   const [loaded, setLoaded] = useState(false)
   const [uploading, setUploading] = useState<'' | 'logo' | 'cover'>('')
@@ -41,7 +42,7 @@ export function BookingPageSection() {
         logoUrl: s.logoUrl ?? '', coverImageUrl: s.coverImageUrl ?? '', about: s.about ?? '',
         brandColor: s.brandColor ?? DEFAULT_BRAND_COLOR, whatsappNumber: s.whatsappNumber ?? '',
         instagramUrl: s.instagramUrl ?? '', tiktokUrl: s.tiktokUrl ?? '', facebookUrl: s.facebookUrl ?? '',
-        amenities: s.amenities ?? [],
+        amenities: s.amenities ?? [], shopEnabled: s.shopEnabled !== false, giftCardsEnabled: s.giftCardsEnabled !== false,
       })
       setLoaded(true)
     })
@@ -77,7 +78,7 @@ export function BookingPageSection() {
         logoUrl: form.logoUrl, coverImageUrl: form.coverImageUrl, about: form.about.trim().slice(0, 1200),
         brandColor: form.brandColor, whatsappNumber: form.whatsappNumber.trim(),
         instagramUrl: clean(form.instagramUrl), tiktokUrl: clean(form.tiktokUrl), facebookUrl: clean(form.facebookUrl),
-        amenities: form.amenities,
+        amenities: form.amenities, shopEnabled: form.shopEnabled, giftCardsEnabled: form.giftCardsEnabled,
       })
       setSaved(true)
     } catch (e: any) {
@@ -196,6 +197,19 @@ export function BookingPageSection() {
             )
           })}
         </div>
+      </div>
+
+      {/* Pages */}
+      <div className="space-y-2">
+        <p className="text-xs font-semibold text-gray-700 dark:text-gray-300">Pages on your booking site</p>
+        <label className="flex items-start gap-2.5 text-sm text-gray-700 dark:text-gray-300">
+          <input type="checkbox" checked={form.giftCardsEnabled} onChange={e => set('giftCardsEnabled', e.target.checked)} className="mt-0.5 h-4 w-4 accent-teal-600" />
+          <span>Gift cards<span className="block text-xs text-gray-500">Clients can buy gift cards online once your deposit account is connected. Cards appear under Gift Cards.</span></span>
+        </label>
+        <label className="flex items-start gap-2.5 text-sm text-gray-700 dark:text-gray-300">
+          <input type="checkbox" checked={form.shopEnabled} onChange={e => set('shopEnabled', e.target.checked)} className="mt-0.5 h-4 w-4 accent-teal-600" />
+          <span>Shop<span className="block text-xs text-gray-500">Shows your products with a selling price. Clients order on WhatsApp and pay at the salon.</span></span>
+        </label>
       </div>
 
       {error && <p className="text-sm text-red-600">{error}</p>}

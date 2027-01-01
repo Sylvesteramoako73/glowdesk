@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation'
-import { Clock, MapPin, Phone, Mail, Navigation, CheckCircle2, Instagram, Facebook, Music2, MessageCircle } from 'lucide-react'
+import { Clock, MapPin, Phone, Mail, Navigation, CheckCircle2, Instagram, Facebook, Music2, MessageCircle, Gift, ShoppingBag, ChevronRight, Image as ImageIcon } from 'lucide-react'
 import { getPublicSalonData } from '@/lib/actions/public-booking'
 import {
   BOOKING_AMENITIES, DAY_KEYS, capitalise, fmt12, accraNow, dayKeyOf, openStatus,
@@ -28,7 +28,7 @@ export default async function SalonPage({ params }: { params: { slug: string } }
   const data = await getPublicSalonData(params.slug)
   if (!data) notFound()
 
-  const { salonName, settings, services, packages, depositsEnabled } = data
+  const { salonName, settings, services, packages, depositsEnabled, products } = data
   const slug     = params.slug
   const accent   = safeBrandColor(settings.brandColor)
   const soft     = softTint(accent)
@@ -49,11 +49,18 @@ export default async function SalonPage({ params }: { params: { slug: string } }
     safeUrl(settings.facebookUrl) && { href: safeUrl(settings.facebookUrl), label: 'Facebook', Icon: Facebook },
   ].filter(Boolean) as { href: string; label: string; Icon: typeof Instagram }[]
 
+  const showGift = settings.giftCardsEnabled !== false
+  const showShop = settings.shopEnabled !== false
+  const links = [
+    ...(showGift ? [{ href: `/book/${slug}/gift`, label: 'Gift cards' }] : []),
+    ...(showShop ? [{ href: `/book/${slug}/shop`, label: 'Shop' }] : []),
+  ]
+
   const sections = [
     { id: 'services', label: 'Services' },
-    ...(gallery.length ? [{ id: 'gallery', label: 'Gallery' }] : []),
+    { id: 'gallery', label: 'Gallery' },
     { id: 'about', label: 'About' },
-    ...(settings.address ? [{ id: 'location', label: 'Location' }] : []),
+    { id: 'location', label: 'Location' },
   ]
 
   return (
@@ -62,7 +69,7 @@ export default async function SalonPage({ params }: { params: { slug: string } }
       className="min-h-screen bg-[#EFEFF0] text-[#1A1A1A] antialiased"
       style={{ ['--bp-accent' as any]: accent, ['--bp-soft' as any]: soft }}
     >
-      <SalonHeader salonName={salonName} logoUrl={safeUrl(settings.logoUrl) || undefined} sections={sections} bookHref={bookHref} />
+      <SalonHeader salonName={salonName} logoUrl={safeUrl(settings.logoUrl) || undefined} sections={sections} links={links} bookHref={bookHref} />
 
       {/* Cover */}
       <section className="relative isolate overflow-hidden bg-[#2A2420]">
@@ -100,13 +107,44 @@ export default async function SalonPage({ params }: { params: { slug: string } }
             <ServicesBrowser services={services} packages={packages} bookHref={bookHref} />
           </section>
 
-          {/* Gallery */}
-          {gallery.length > 0 && (
-            <section id="gallery" className="scroll-mt-24">
-              <h2 className="mb-5 text-2xl font-bold tracking-tight sm:text-[28px]">Gallery</h2>
-              <GalleryGrid images={gallery} salonName={salonName} />
+          {/* Gift cards and shop */}
+          {(showGift || showShop) && (
+            <section aria-label="Gift cards and shop">
+              <ul className={`grid gap-3 ${showGift && showShop ? 'sm:grid-cols-2' : ''}`}>
+                {showGift && (
+                  <li>
+                    <a href={`/book/${slug}/gift`} className="flex items-center gap-4 rounded-3xl bg-white p-5 transition hover:bg-[#FAFAFA] sm:p-6">
+                      <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl" style={{ background: soft, color: accent }}><Gift className="h-6 w-6" /></span>
+                      <span className="min-w-0 flex-1"><span className="block font-semibold">Gift cards</span><span className="block text-sm text-[#6B6B6B]">Send someone a visit to {salonName}</span></span>
+                      <ChevronRight className="h-5 w-5 shrink-0 text-[#8A8A8A]" />
+                    </a>
+                  </li>
+                )}
+                {showShop && (
+                  <li>
+                    <a href={`/book/${slug}/shop`} className="flex items-center gap-4 rounded-3xl bg-white p-5 transition hover:bg-[#FAFAFA] sm:p-6">
+                      <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl" style={{ background: soft, color: accent }}><ShoppingBag className="h-6 w-6" /></span>
+                      <span className="min-w-0 flex-1"><span className="block font-semibold">Shop</span><span className="block text-sm text-[#6B6B6B]">Products the salon sells</span></span>
+                      <ChevronRight className="h-5 w-5 shrink-0 text-[#8A8A8A]" />
+                    </a>
+                  </li>
+                )}
+              </ul>
             </section>
           )}
+
+          {/* Gallery */}
+          <section id="gallery" className="scroll-mt-24">
+            <h2 className="mb-5 text-2xl font-bold tracking-tight sm:text-[28px]">Gallery</h2>
+            {gallery.length > 0
+              ? <GalleryGrid images={gallery} salonName={salonName} />
+              : (
+                <div className="flex items-center gap-4 rounded-3xl bg-white p-6 sm:p-8">
+                  <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl" style={{ background: soft, color: accent }}><ImageIcon className="h-6 w-6" /></span>
+                  <p className="text-[15px] text-[#3A3A3A]">Photos of {salonName} and its work will show here soon.</p>
+                </div>
+              )}
+          </section>
 
           {/* About and hours */}
           <section id="about" className="scroll-mt-24">
@@ -138,9 +176,18 @@ export default async function SalonPage({ params }: { params: { slug: string } }
           </section>
 
           {/* Location */}
-          {settings.address && (
-            <section id="location" className="scroll-mt-24 space-y-4">
+          <section id="location" className="scroll-mt-24 space-y-4">
               <h2 className="mb-1 text-2xl font-bold tracking-tight sm:text-[28px]">Location</h2>
+              {!settings.address && (
+                <div className="flex flex-col gap-4 rounded-3xl bg-white p-6 sm:flex-row sm:items-center sm:justify-between sm:p-8">
+                  <p className="flex items-start gap-3 text-[15px] text-[#3A3A3A]"><MapPin className="mt-0.5 h-5 w-5 shrink-0 text-[#8A8A8A]" />Ask {salonName} for directions when you book.</p>
+                  <div className="flex gap-2">
+                    {wa && <a href={wa} target="_blank" rel="noopener noreferrer" className="inline-flex h-11 items-center gap-2 rounded-full bg-[#EFEFF0] px-5 text-sm font-semibold hover:bg-[#E4E4E6]"><MessageCircle className="h-4 w-4" /> WhatsApp</a>}
+                    {settings.phone && <a href={`tel:${settings.phone}`} className="inline-flex h-11 items-center gap-2 rounded-full bg-[#EFEFF0] px-5 text-sm font-semibold hover:bg-[#E4E4E6]"><Phone className="h-4 w-4" /> Call</a>}
+                  </div>
+                </div>
+              )}
+              {settings.address && (
               <div className="overflow-hidden rounded-3xl bg-white">
                 <a href={mapsSearchLink(settings.address)} target="_blank" rel="noopener noreferrer" className="block" aria-label={`Open ${salonName} in Google Maps`}>
                   <iframe
@@ -169,6 +216,7 @@ export default async function SalonPage({ params }: { params: { slug: string } }
                   </a>
                 </div>
               </div>
+              )}
 
               {(depositPct > 0 || amenities.length > 0) && (
                 <div className="rounded-3xl bg-white p-6 sm:p-8">
@@ -183,8 +231,7 @@ export default async function SalonPage({ params }: { params: { slug: string } }
                   </ul>
                 </div>
               )}
-            </section>
-          )}
+          </section>
         </main>
 
         {/* Booking card, follows you down the page on larger screens */}

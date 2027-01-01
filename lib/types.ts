@@ -37,6 +37,8 @@ export type SalonSettings = {
   tiktokUrl?:              string
   facebookUrl?:            string
   amenities?:              string[] // keys from BOOKING_AMENITIES
+  shopEnabled?:            boolean  // show products with a price on the booking page (default on)
+  giftCardsEnabled?:       boolean  // show the gift cards page (default on)
   payoutMomoNumber?:       string
   payoutNetwork?:          MomoNetwork
   paystackRecipientCode?:  string

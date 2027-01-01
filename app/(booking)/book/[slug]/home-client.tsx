@@ -10,39 +10,47 @@ const ACCENT = 'var(--bp-accent)'
 
 // ── Header ──────────────────────────────────────────────────────────────────
 
-export function SalonHeader({ salonName, logoUrl, sections, bookHref }: {
+export function SalonHeader({ salonName, logoUrl, sections, bookHref, base = '', links = [], current = '' }: {
   salonName: string; logoUrl?: string; sections: { id: string; label: string }[]; bookHref: string
+  base?: string                              // salon page path when this header sits on another page
+  links?: { href: string; label: string }[]  // Gift cards, Shop
+  current?: string                           // label of the page we are on
 }) {
-  const [active, setActive] = useState('')
+  const [active, setActive] = useState(current)
   const [menu, setMenu] = useState(false)
+  const all = [
+    ...sections.map(s => ({ key: s.label, href: `${base}#${s.id}`, label: s.label })),
+    ...links.map(l => ({ key: l.label, href: l.href, label: l.label })),
+  ]
 
   // Underline the section that is on screen
   useEffect(() => {
+    if (base) return
     const els = sections.map(s => document.getElementById(s.id)).filter(Boolean) as HTMLElement[]
     const obs = new IntersectionObserver(entries => {
       const vis = entries.filter(e => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)
-      if (vis[0]) setActive(vis[0].target.id)
+      if (vis[0]) setActive(sections.find(x => x.id === vis[0].target.id)?.label ?? '')
     }, { rootMargin: '-80px 0px -55% 0px' })
     els.forEach(el => obs.observe(el))
     return () => obs.disconnect()
-  }, [sections])
+  }, [sections, base])
 
   return (
     <header className="sticky top-0 z-40 border-b border-black/5 bg-white">
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-6 px-4 sm:h-[72px] sm:px-6">
-        <a href="#top" className="flex min-w-0 items-center gap-3">
+        <a href={base || '#top'} className="flex min-w-0 items-center gap-3">
           {logoUrl
             // eslint-disable-next-line @next/next/no-img-element
             ? <img src={logoUrl} alt={salonName} className="h-9 w-auto max-w-[160px] object-contain sm:h-10" />
             : <span className="truncate text-lg font-bold tracking-tight sm:text-xl">{salonName}</span>}
         </a>
-        <nav aria-label="Sections" className="hidden items-center gap-8 md:flex">
-          {sections.map(s => (
-            <a key={s.id} href={`#${s.id}`}
-              className={cn('relative py-6 text-[15px] text-[#5A5A5A] transition hover:text-[#1A1A1A]',
-                active === s.id && 'text-[#1A1A1A]')}>
+        <nav aria-label="Sections" className="hidden items-center gap-6 md:flex lg:gap-8">
+          {all.map(s => (
+            <a key={s.key} href={s.href}
+              className={cn('relative whitespace-nowrap py-6 text-[15px] text-[#5A5A5A] transition hover:text-[#1A1A1A]',
+                active === s.key && 'text-[#1A1A1A]')}>
               {s.label}
-              {active === s.id && <span className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-[#1A1A1A]" />}
+              {active === s.key && <span className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-[#1A1A1A]" />}
             </a>
           ))}
           <a href={bookHref} className="flex h-11 items-center rounded-xl px-5 text-[15px] font-semibold text-white transition hover:opacity-90" style={{ background: ACCENT }}>
@@ -56,8 +64,8 @@ export function SalonHeader({ salonName, logoUrl, sections, bookHref }: {
       </div>
       {menu && (
         <nav className="border-t border-black/5 bg-white px-4 pb-4 md:hidden">
-          {sections.map(s => (
-            <a key={s.id} href={`#${s.id}`} onClick={() => setMenu(false)} className="block border-b border-[#EFEFF0] py-3.5 text-[15px] font-medium">{s.label}</a>
+          {all.map(s => (
+            <a key={s.key} href={s.href} onClick={() => setMenu(false)} className="block border-b border-[#EFEFF0] py-3.5 text-[15px] font-medium">{s.label}</a>
           ))}
           <a href={bookHref} className="mt-4 flex h-12 items-center justify-center rounded-2xl font-semibold text-white" style={{ background: ACCENT }}>Book now</a>
         </nav>
